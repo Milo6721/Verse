@@ -376,6 +376,7 @@ main.empty { overflow-y: auto; }
   .icon:hover { background: none; color: var(--soft); }
   .more { top: 3px; width: 40px; height: 40px; opacity: .6; }
   .conv .pick { padding-right: 42px; }
+  .swipe > :first-child:not([aria-current]):hover { background: var(--desk); } /* dotknięty wiersz nie zostaje przyciemniony */
   .tool:hover { background: none; }
 }
 
