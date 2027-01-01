@@ -17,8 +17,8 @@ async function requireAdmin(request) {
 }
 
 async function login(request, code) {
-  const expected = process.env.ADMIN_CODE || (process.env.VERCEL ? null : '1111');
-  if (!expected) throw new HttpError(503, 'Brak kodu: ustaw zmienną ADMIN_CODE na Vercelu i zrób ponowny deploy.');
+  const expected = process.env.ADMIN_CODE;
+  if (!expected) throw new HttpError(503, 'Brak kodu: ustaw zmienną ADMIN_CODE w ustawieniach Vercela i zrób Redeploy.');
   const mine = `rl:login:${ip(request)}`;
   const all = 'rl:login:all';
   if (!(await limit(mine, 5, 900)) || !(await limit(all, 50, 3600))) throw new HttpError(429, 'Za dużo prób. Spróbuj ponownie później.');
