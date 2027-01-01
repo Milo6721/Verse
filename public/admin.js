@@ -20,8 +20,7 @@ async function select(c) {
   $('main').classList.toggle('empty', !c);
   $('#panel').classList.toggle('reading', Boolean(c));
   $('#title').textContent = c?.title || '';
-  text.value = '';
-  text.dispatchEvent(new Event('input'));
+  box.clear(); // szkic i obrazy nie mogą trafić do innej rozmowy
   const loading = chat.open(c?.id || null);
   draw();
   await loading;
@@ -89,9 +88,9 @@ for (const b of document.querySelectorAll('[data-filter]')) b.onclick = () => {
   draw();
 };
 
-composer($('#form'), async value => {
+const box = composer($('#form'), async (value, images) => {
   const id = chat.id;
-  await api('/api/admin', { action: 'reply', id, text: value });
+  await api('/api/admin', { action: 'reply', id, text: value, images });
   typedAt = 0;
   await chat.poll();
   await refresh();

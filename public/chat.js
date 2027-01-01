@@ -2,6 +2,7 @@ import { $, api, composer, isToday, make, thread } from './shared.js';
 import { MARK } from './mark.js';
 import { makeDots } from './dots.js';
 import { render, write } from './write.js';
+import { closeViewer } from './images.js';
 
 const KEY = 'rozmowy';
 let saved = [];
@@ -42,6 +43,7 @@ function showBan(banned) {
   banInk?.stop();
   $('#banned-title').replaceChildren();
   if (!banned) return;
+  closeViewer();
   $('#banned-title').append(render('Ten czat został zbanowany'));
   banInk = write($('#banned-title'), new Promise(done => setTimeout(done, 650)), () => {});
   $('#banned-new').focus();
@@ -124,11 +126,11 @@ function open(id) {
   $('#text').focus();
 }
 
-const box = composer($('#form'), async text => {
+const box = composer($('#form'), async (text, images) => {
   const current = chat.id;
-  const { id } = await api('/api/chat', { id: current || undefined, text }).catch(e => { if (e.status === 403) chat.poll(); throw e; });
+  const { id } = await api('/api/chat', { id: current || undefined, text, images }).catch(e => { if (e.status === 403) chat.poll(); throw e; });
   if (current) return chat.id === current ? chat.poll() : undefined;
-  saved.unshift({ id, title: text.slice(0, 80), at: Date.now(), seen: 0 });
+  saved.unshift({ id, title: text.slice(0, 80) || 'Obraz', at: Date.now(), seen: 0 });
   store();
   const loading = chat.open(id);
   draw();

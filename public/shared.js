@@ -1,6 +1,7 @@
 import { NAME } from './config.js';
 import { render, write } from './write.js';
 import { MARK } from './mark.js';
+import { attachments, pictures } from './images.js';
 
 export const $ = s => document.querySelector(s);
 for (const el of document.querySelectorAll('[data-name]')) el.textContent = NAME;
@@ -42,9 +43,11 @@ function message(m) {
       try { await navigator.clipboard.writeText(m.text); copy.textContent = 'Skopiowano'; } catch { copy.textContent = 'Nie udało się skopiować'; }
       setTimeout(() => { copy.textContent = 'Kopiuj'; }, 1800);
     };
-    foot.append(copy);
+    if (m.text) foot.append(copy);
   } else body.textContent = m.text;
-  el.append(body, foot);
+  body.hidden = !m.text;
+  const pics = m.images ? [pictures(m.images)] : [];
+  el.append(...(m.from === 'admin' ? [body, ...pics] : [...pics, body]), foot);
   return el;
 }
 
@@ -78,12 +81,16 @@ export function thread(box, endpoint, { seen, onData, onError }) {
             const el = message(m);
             list.append(el);
             if (m.from === 'admin' && count + i >= known) {
-              live.textContent = m.text;
+              live.textContent = m.text || 'Obraz';
               el.classList.add('writing');
               const previous = job;
               const mineJob = write(el.querySelector('.body'), previous?.done, () => { if (nearEnd()) toEnd(); });
               job = { done: mineJob.done, stop() { previous?.stop(); mineJob.stop(); } };
-              mineJob.done.then(() => el.classList.remove('writing'));
+              mineJob.done.then(() => {
+                const stay = nearEnd();
+                el.classList.remove('writing'); // teraz pokazują się też obrazy
+                if (stay) toEnd();
+              });
             }
           });
           count += messages.length;
@@ -114,27 +121,37 @@ export function thread(box, endpoint, { seen, onData, onError }) {
   };
 }
 
-/** Pole wiadomości: Enter wysyła, Shift+Enter robi nową linię. */
+/** Pole wiadomości: Enter wysyła, Shift+Enter robi nową linię. Można dodać obrazy. */
 export function composer(form, send, onError) {
   const input = form.querySelector('textarea');
   const button = form.querySelector('[type=submit]');
   const fit = () => {
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, 220)}px`;
-    form.classList.toggle('ready', Boolean(input.value.trim()));
+    form.classList.toggle('ready', Boolean(input.value.trim() || shots.items.length));
   };
+  const shots = attachments(form, () => fit());
   input.addEventListener('input', fit);
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
   });
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const text = input.value.trim();
-    if (!text || button.disabled) return;
+    if (button.disabled) return;
     button.disabled = true;
-    try { await send(text); input.value = ''; fit(); onError(null); } catch (err) { onError(err); }
+    const mine = shots.version;
+    await shots.ready(); // obraz może się jeszcze zmniejszać
+    const text = input.value.trim(), images = shots.items;
+    if (mine === shots.version && (text || images.length)) {
+      try {
+        await send(text, images.length ? images.map(({ data, w, h }) => ({ data, w, h })) : undefined);
+        input.value = '';
+        shots.remove(images);
+        onError(null);
+      } catch (err) { onError(err); }
+    }
     button.disabled = false;
     input.focus();
   });
-  return { set(text) { input.value = text; fit(); input.focus(); input.setSelectionRange(text.length, text.length); } };
+  return { clear() { input.value = ''; shots.clear(); }, set(text) { input.value = text; fit(); input.focus(); input.setSelectionRange(text.length, text.length); } };
 }

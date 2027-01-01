@@ -12,6 +12,9 @@
 3. W Settings → Environment Variables dodaj `ADMIN_CODE` ze swoim kodem. Najlepiej dłuższym niż 4 cyfry. Kodu nie ma w plikach i nie wpisuj go tam.
 4. Zrób Redeploy, żeby zmienne zaczęły działać.
 
+## Obrazy
+W jednej wiadomości mogą być najwyżej 4 obrazy. Przeglądarka zmniejsza je do ok. 300 KB, a w bazie mieści się 250 ostatnich (razem do ok. 100 MB). Starsze znikają same. Limity: `lib/images.js`.
+
 ## Co zmienić
 - Logo: podmień `public/logo.png`
 - Nazwa: `public/config.js` oraz `<title>` w `public/index.html` i `public/admin.html`

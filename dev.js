@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import * as chat from './api/chat.js';
 import * as admin from './api/admin.js';
+import * as image from './api/image.js';
 
-const api = { '/api/chat': chat, '/api/admin': admin };
+const api = { '/api/chat': chat, '/api/admin': admin, '/api/image': image };
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const port = process.env.PORT || 3000;
 
@@ -21,7 +22,7 @@ createServer(async (req, res) => {
       body: req.method === 'GET' ? undefined : Buffer.concat(chunks),
     }));
     res.writeHead(r.status, Object.fromEntries(r.headers));
-    return res.end(await r.text());
+    return res.end(Buffer.from(await r.arrayBuffer()));
   }
   let path = normalize(url.pathname);
   if (path === '/') path = '/index.html';

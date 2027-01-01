@@ -1,0 +1,134 @@
+// Obrazy: zmniejszanie przed wysłaniem, miniatury w polu pisania i podgląd na całym ekranie.
+const MAX_BYTES = 295_000;
+const MAX_COUNT = 4;
+const STEPS = [[1600, .8], [1600, .65], [1280, .65], [1000, .6], [800, .5], [600, .4]]; // [dłuższy bok, jakość]
+
+function button(cls, label, html = '') {
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, innerHTML: html });
+  b.setAttribute('aria-label', label);
+  return b;
+}
+
+/** Zmniejsza obraz i zapisuje jako JPEG. Przy okazji znikają ukryte dane zdjęcia, np. miejsce zrobienia. */
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    for (const [side, quality] of STEPS) {
+      const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      const w = canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+      const h = canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const c = canvas.getContext('2d');
+      c.fillStyle = '#fff'; // JPEG nie ma przezroczystości
+      c.fillRect(0, 0, w, h);
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(img, 0, 0, w, h);
+      const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', quality));
+      if (!blob || blob.size > MAX_BYTES) continue;
+      const src = await new Promise((done, fail) => {
+        const r = new FileReader();
+        r.onload = () => done(r.result);
+        r.onerror = fail;
+        r.readAsDataURL(blob);
+      });
+      return { src, data: src.slice(src.indexOf(',') + 1), w, h };
+    }
+    throw new Error();
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/** Dodaje do pola pisania przycisk, wklejanie i upuszczanie obrazów oraz miniatury. */
+export function attachments(form, onChange) {
+  const input = form.querySelector('textarea');
+  const row = Object.assign(document.createElement('div'), { className: 'shots', hidden: true });
+  const note = Object.assign(document.createElement('p'), { className: 'shots-note' });
+  note.setAttribute('role', 'status');
+  const pick = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const add = button('attach', 'Dodaj obraz', '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2.500"/><circle cx="7.300" cy="8.200" r="1.200"/><path d="m3.500 14.500 3.700-3.500 2.600 2.300 3.200-3.300 3.700 3.600"/></svg>');
+  form.prepend(row, pick, add);
+  let items = [], version = 0, queue = Promise.resolve(), fade = 0;
+
+  function draw(message = '') {
+    clearTimeout(fade);
+    note.textContent = message;
+    if (message) fade = setTimeout(draw, 6000);
+    row.hidden = !items.length && !message;
+    row.replaceChildren(...items.map(item => {
+      const shot = Object.assign(document.createElement('div'), { className: 'shot' });
+      const x = button('', 'Usuń obraz', '×');
+      x.onclick = () => { items = items.filter(i => i !== item); draw(); input.focus(); };
+      shot.append(Object.assign(document.createElement('img'), { src: item.src, alt: 'Dodany obraz' }), x);
+      return shot;
+    }), note);
+    onChange();
+  }
+  function take(files) {
+    const mine = version;
+    queue = queue.then(async () => {
+      let message = '';
+      for (const file of files) {
+        if (mine !== version) return;
+        if (items.length >= MAX_COUNT) { message = `Najwyżej ${MAX_COUNT} obrazy w jednej wiadomości.`; break; }
+        try {
+          const item = await shrink(file);
+          if (mine !== version) return;
+          items.push(item);
+        } catch { message = 'Nie udało się otworzyć tego pliku.'; }
+      }
+      draw(message);
+    });
+  }
+
+  add.onclick = () => pick.click();
+  pick.onchange = () => { take([...pick.files]); pick.value = ''; input.focus(); };
+  input.addEventListener('paste', e => {
+    const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+    if (files.length) { e.preventDefault(); take(files); }
+  });
+  const dragsFile = e => e.dataTransfer?.types.includes('Files');
+  document.addEventListener('dragover', e => { if (dragsFile(e)) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (!dragsFile(e)) return;
+    e.preventDefault(); // bez tego przeglądarka otworzyłaby plik zamiast strony
+    if (form.offsetParent && !form.closest('[inert]')) take([...e.dataTransfer.files]);
+  });
+  return {
+    get items() { return items; },
+    get version() { return version; },
+    ready: () => queue,
+    remove(sent) { items = items.filter(i => !sent.includes(i)); draw(); },
+    clear() { version++; items = []; draw(); },
+  };
+}
+
+const viewer = document.createElement('dialog');
+viewer.className = 'viewer';
+viewer.setAttribute('aria-label', 'Obraz');
+viewer.onclick = () => viewer.close();
+document.body.append(viewer);
+export const closeViewer = () => viewer.close();
+
+/** Obrazy w wiadomości. Rozmiar jest znany z góry, więc nic nie skacze przy wczytywaniu. */
+export function pictures(images) {
+  const box = Object.assign(document.createElement('div'), { className: 'pics' });
+  const size = images.length > 1 ? 180 : 320;
+  for (const { id, w, h } of images) {
+    const b = button('pic', 'Powiększ obraz');
+    b.style.width = `${Math.round(Math.max(64, Math.min(w, size, size * w / h)))}px`;
+    b.style.aspectRatio = `${w} / ${h}`;
+    const src = `/api/image?id=${encodeURIComponent(id)}`;
+    const img = Object.assign(document.createElement('img'), { src, alt: '' });
+    img.onerror = () => b.replaceWith(Object.assign(document.createElement('p'), { className: 'pic-gone', textContent: 'Tego obrazu już nie ma.' }));
+    b.append(img);
+    b.onclick = () => {
+      const close = button('icon', 'Zamknij', '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>');
+      viewer.replaceChildren(Object.assign(document.createElement('img'), { src, alt: 'Obraz z wiadomości' }), close);
+      viewer.showModal();
+    };
+    box.append(b);
+  }
+  return box;
+}

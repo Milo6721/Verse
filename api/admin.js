@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { redis } from '../lib/store.js';
 import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, findConversation } from '../lib/common.js';
+import { cleanImages, saveImages } from '../lib/images.js';
 
 const SESSION = 12 * 3600;
 const sha = s => createHash('sha256').update(s).digest();
@@ -56,9 +57,10 @@ export const POST = handle(async request => {
     return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
   }
   if (body.action === 'reply') {
-    const text = cleanText(body.text, 6000);
+    const images = cleanImages(body.images);
+    const text = cleanText(body.text, 6000, images.length > 0);
     const id = await openConversation(body.id);
-    await addMessage(id, 'admin', text);
+    await addMessage(id, 'admin', text, await saveImages(images));
     await redis(['DEL', `typing:${id}`]);
     return json({ ok: true });
   }
