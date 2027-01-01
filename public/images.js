@@ -1,4 +1,8 @@
 // Obrazy: zmniejszanie przed wysłaniem, miniatury w polu pisania i podgląd na całym ekranie.
+import { iconButton } from './icons.js';
+import { closeMenu, popMenu } from './menu.js';
+import { openSketch } from './sketch.js';
+
 const MAX_BYTES = 295_000;
 const MAX_COUNT = 4;
 const STEPS = [[1600, .8], [1600, .65], [1280, .65], [1000, .6], [800, .5], [600, .4]]; // [dłuższy bok, jakość]
@@ -7,6 +11,21 @@ function button(cls, label, html = '') {
   const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, innerHTML: html });
   b.setAttribute('aria-label', label);
   return b;
+}
+
+const toDataUrl = blob => new Promise((done, fail) => {
+  const r = new FileReader();
+  r.onload = () => done(r.result);
+  r.onerror = fail;
+  r.readAsDataURL(blob);
+});
+const asItem = (src, w, h) => ({ src, data: src.slice(src.indexOf(',') + 1), w, h });
+
+/** Obraz z wysłanej wiadomości zamienia z powrotem na taki, który można wysłać. Gdy już go nie ma: null. */
+export async function reuse({ id, src, w, h }) {
+  if (src) return asItem(src, w, h);
+  const res = await fetch(`/api/image?id=${encodeURIComponent(id)}`).catch(() => null);
+  return res?.ok ? asItem(await toDataUrl(await res.blob()), w, h) : null;
 }
 
 /** Zmniejsza obraz i zapisuje jako JPEG. Przy okazji znikają ukryte dane zdjęcia, np. miejsce zrobienia. */
@@ -28,26 +47,28 @@ async function shrink(file) {
       c.drawImage(img, 0, 0, w, h);
       const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', quality));
       if (!blob || blob.size > MAX_BYTES) continue;
-      const src = await new Promise((done, fail) => {
-        const r = new FileReader();
-        r.onload = () => done(r.result);
-        r.onerror = fail;
-        r.readAsDataURL(blob);
-      });
-      return { src, data: src.slice(src.indexOf(',') + 1), w, h };
+      return asItem(await toDataUrl(blob), w, h);
     }
     throw new Error();
   } finally { URL.revokeObjectURL(url); }
 }
 
-/** Dodaje do pola pisania przycisk, wklejanie i upuszczanie obrazów oraz miniatury. */
+/** Dodaje do pola pisania przycisk „+”, wklejanie i upuszczanie obrazów oraz miniatury. */
 export function attachments(form, onChange) {
   const input = form.querySelector('textarea');
   const row = Object.assign(document.createElement('div'), { className: 'shots', hidden: true });
   const note = Object.assign(document.createElement('p'), { className: 'shots-note' });
   note.setAttribute('role', 'status');
   const pick = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-  const add = button('attach', 'Dodaj obraz', '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2.500"/><circle cx="7.300" cy="8.200" r="1.200"/><path d="m3.500 14.500 3.700-3.500 2.600 2.300 3.200-3.300 3.700 3.600"/></svg>');
+  const choose = camera => {
+    if (camera) pick.setAttribute('capture', 'environment'); else pick.removeAttribute('capture');
+    pick.click();
+  };
+  const add = iconButton('attach plus', 'Dodaj zdjęcie lub rysunek', 'plus', () => popMenu(add, 'Dodaj', [
+    { label: 'Dodaj zdjęcie', icon: 'photo', run: () => choose(false) },
+    ...(matchMedia('(hover: none)').matches ? [{ label: 'Zrób zdjęcie', icon: 'camera', run: () => choose(true) }] : []),
+    { label: 'Narysuj', icon: 'draw', run: () => openSketch(file => { take([file]); input.focus(); }) },
+  ]));
   form.prepend(row, pick, add);
   let items = [], version = 0, queue = Promise.resolve(), fade = 0;
 
@@ -82,18 +103,26 @@ export function attachments(form, onChange) {
     });
   }
 
-  add.onclick = () => pick.click();
   pick.onchange = () => { take([...pick.files]); pick.value = ''; input.focus(); };
   input.addEventListener('paste', e => {
     const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
     if (files.length) { e.preventDefault(); take(files); }
   });
   const dragsFile = e => e.dataTransfer?.types.includes('Files');
-  document.addEventListener('dragover', e => { if (dragsFile(e)) e.preventDefault(); });
+  const canDrop = () => form.offsetParent && !form.closest('[inert]');
+  let over = 0;
+  document.addEventListener('dragover', e => {
+    if (!dragsFile(e)) return;
+    e.preventDefault();
+    form.classList.toggle('drop', Boolean(canDrop()));
+    clearTimeout(over);
+    over = setTimeout(() => form.classList.remove('drop'), 200); // zdarzenie powtarza się, dopóki plik jest nad stroną
+  });
   document.addEventListener('drop', e => {
     if (!dragsFile(e)) return;
     e.preventDefault(); // bez tego przeglądarka otworzyłaby plik zamiast strony
-    if (form.offsetParent && !form.closest('[inert]')) take([...e.dataTransfer.files]);
+    form.classList.remove('drop');
+    if (canDrop()) take([...e.dataTransfer.files]);
   });
   return {
     get items() { return items; },
@@ -101,7 +130,7 @@ export function attachments(form, onChange) {
     ready: () => queue,
     put(back) { items = [...back, ...items].slice(0, MAX_COUNT); draw(); },
     remove(sent) { items = items.filter(i => !sent.includes(i)); draw(); },
-    clear() { version++; items = []; draw(); },
+    clear() { version++; items = []; closeMenu(); draw(); },
   };
 }
 
@@ -132,7 +161,7 @@ export function pictures(images, onUndo) {
     img.onerror = () => b.replaceWith(Object.assign(document.createElement('p'), { className: 'pic-gone', textContent: 'Tego obrazu już nie ma.' }));
     b.append(img);
     b.onclick = () => {
-      const close = button('icon', 'Zamknij', '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>');
+      const close = iconButton('icon', 'Zamknij', 'close');
       viewer.replaceChildren(Object.assign(document.createElement('img'), { src, alt: 'Obraz z wiadomości' }), close);
       viewer.dataset.image = id;
       viewer.showModal();

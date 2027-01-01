@@ -2,6 +2,7 @@ import { $, api, composer, make, thread, when } from './shared.js';
 import { swipeRows } from './swipe.js';
 import { ask } from './ask.js';
 import { move, reorder } from './motion.js';
+import { ICONS } from './icons.js';
 
 const text = $('#text');
 let inside = false, filter = 'waiting', conversations = [], typedAt = 0;
@@ -20,6 +21,14 @@ const showError = e => {
 let undoing = Promise.resolve(); // po kolei, żeby dwa cofnięcia naraz się nie nadpisały
 const chat = thread($('#messages'), '/api/admin', {
   onError: showError,
+  onRate(el, value) { // ocena użytkownika pod odpowiedzią
+    el.querySelector('.rated')?.remove();
+    if (!value) return;
+    const note = make('span', value > 0 ? 'rated good' : 'rated');
+    note.innerHTML = ICONS[value > 0 ? 'up' : 'down'];
+    note.append(value > 0 ? 'Podoba się' : 'Nie podoba się');
+    el.querySelector('.foot').prepend(note);
+  },
   async onUndo(image, button) {
     const id = chat.id;
     if (!await ask('Cofnąć ten obraz? Zniknie też u użytkownika.', 'Cofnij')) return;
@@ -95,7 +104,9 @@ async function refresh() {
   try {
     ({ conversations } = await api('/api/admin'));
     if (!inside) show(true);
-    draw();
+    const gone = chat.id && conversations.length < 100 && !conversations.some(c => c.id === chat.id); // lista ma najwyżej 100 rozmów
+    if (gone) select(null); // użytkownik usunął rozmowę
+    else draw();
   } catch (e) { showError(e); }
 }
 

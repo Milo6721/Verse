@@ -33,10 +33,10 @@ export const GET = handle(async request => {
   await requireAdmin(request);
   const q = new URL(request.url).searchParams;
   if (q.has('id')) {
-    const { id, gone } = await findConversation(q.get('id'));
+    const { id, gone, rates } = await findConversation(q.get('id'));
     const result = await messagesAfter(id, q.get('after'));
     if (result.messages.length) await redis(['HSET', `conv:${id}`, 'unread', 0]);
-    return json({ ...result, gone });
+    return json({ ...result, gone, rates });
   }
   const [ids] = await redis(['ZREVRANGE', 'convs', 0, 99]);
   const rows = await redis(...ids.map(id => ['HGETALL', `conv:${id}`]));

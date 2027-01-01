@@ -12,6 +12,14 @@
 3. W Settings → Environment Variables dodaj `ADMIN_CODE` ze swoim kodem. Najlepiej dłuższym niż 4 cyfry. Kodu nie ma w plikach i nie wpisuj go tam.
 4. Zrób Redeploy, żeby zmienne zaczęły działać.
 
+## Co potrafi czat
+- Przycisk „+”: zdjęcie, aparat (na telefonie) i rysunek odręczny. Obrazy można też wkleić albo upuścić na stronę. W panelu tak samo.
+- Mikrofon: dyktowanie po polsku. Mowę zamienia na tekst przeglądarka (Chrome wysyła nagranie do Google, Safari korzysta z Siri), a serwer strony dostaje tylko tekst. W przeglądarkach bez tej funkcji, np. w Firefoksie, przycisku nie ma.
+- Pod odpowiedzią: kopiowanie, ocena, czytanie na głos i prośba o inną odpowiedź. Oceny i prośby widać w panelu.
+- Dopóki nikt nie odpisał, pytanie można cofnąć do pola i poprawić (ołówek albo kwadrat). Gdy odpowiedź się pisze, kwadrat pokazuje ją od razu w całości.
+- Menu „…” przy rozmowie: przypnij, zmień nazwę, pobierz lub udostępnij, usuń. Przypięcia i nazwy są zapamiętane tylko w przeglądarce tej osoby.
+- Gdy karta jest w tle, a ktoś czeka na odpowiedź, strona sprawdza ją co 20 sekund (najdłużej 10 minut) i zmienia tytuł karty.
+
 ## Obrazy
 W jednej wiadomości mogą być najwyżej 4 obrazy. Przeglądarka zmniejsza je do ok. 300 KB, a w bazie mieści się 250 ostatnich (razem do ok. 100 MB). Starsze znikają same. Limity: `lib/images.js`.
 

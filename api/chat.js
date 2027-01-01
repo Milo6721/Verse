@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { redis } from '../lib/store.js';
-import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation } from '../lib/common.js';
+import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, askAgain, rateAnswer, takeBack } from '../lib/common.js';
 import { cleanImages, saveImages } from '../lib/images.js';
 
 export const GET = handle(async request => {
   const q = new URL(request.url).searchParams;
-  const { id, banned, gone } = await findConversation(q.get('id'));
+  const { id, banned, gone, rates } = await findConversation(q.get('id'));
   const [data, [typing]] = await Promise.all([messagesAfter(id, q.get('after')), redis(['EXISTS', `typing:${id}`])]);
-  return json({ ...data, typing: Boolean(typing), banned, gone });
+  return json({ ...data, typing: Boolean(typing), banned, gone, rates });
 });
 
 export const POST = handle(async request => {
@@ -16,6 +16,19 @@ export const POST = handle(async request => {
     if (!(await limit(`rl:delete:${ip(request)}`, 30, 60))) throw new HttpError(429, 'Za dużo naraz. Odczekaj minutę.');
     const { id, banned } = await findConversation(body.id);
     if (!banned) await deleteConversation(id); // zbanowaną rozmowę admin nadal widzi
+    return json({ ok: true });
+  }
+  if (body.action === 'rate' || body.action === 'take') {
+    if (!(await limit(`rl:edit:${ip(request)}`, 40, 60))) throw new HttpError(429, 'Za dużo naraz. Odczekaj minutę.');
+    const conversation = await findConversation(body.id);
+    if (conversation.banned) throw new HttpError(403, 'Ten czat został zbanowany.');
+    if (body.action === 'take') return json(await takeBack(conversation, body.n));
+    await rateAnswer(conversation, body.n, body.value);
+    return json({ ok: true });
+  }
+  if (body.action === 'again') {
+    if (!(await limit(`rl:chat:${ip(request)}`, 15, 60))) throw new HttpError(429, 'Za dużo wiadomości naraz. Odczekaj minutę.');
+    await askAgain(await openConversation(body.id));
     return json({ ok: true });
   }
   const images = cleanImages(body.images);

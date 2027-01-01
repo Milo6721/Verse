@@ -4,25 +4,37 @@ import { prepare, render, write } from './write.js';
 import { waiting } from './waiting.js';
 import { drawer } from './drawer.js';
 import { move, reorder } from './motion.js';
-import { closeViewer } from './images.js';
+import { closeViewer, reuse } from './images.js';
 import { modelPicker } from './model.js';
 import { swipeRows } from './swipe.js';
-import { ask } from './ask.js';
+import { ask, askText } from './ask.js';
+import { ICONS, iconButton } from './icons.js';
+import { closeMenu, popMenu } from './menu.js';
+import { canSpeak, speak, stopSpeaking } from './speak.js';
+import { NAME } from './config.js';
 
 const KEY = 'rozmowy';
 let saved = [];
 try { saved = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved.slice(0, 50))); } catch {} };
+const store = () => { // 50 ostatnich rozmów i wszystkie przypięte
+  let room = 50;
+  try { localStorage.setItem(KEY, JSON.stringify(saved.filter(c => c.pin || room-- > 0))); } catch {}
+};
 const entry = id => saved.find(c => c.id === id);
 
 const status = $('#status');
+let fading = 0;
 const showError = e => {
+  clearTimeout(fading);
   if (e?.status === 404 && chat.id) { // admin usunął rozmowę albo minęło 90 dni
     saved = saved.filter(c => c.id !== chat.id);
     store();
     open(null);
     status.textContent = 'Ta rozmowa została usunięta.';
-  } else status.textContent = e ? e.message : '';
+  } else {
+    status.textContent = e ? e.message : '';
+    if (e) fading = setTimeout(() => { status.textContent = ''; }, 8000);
+  }
 };
 
 let banInk = null;
@@ -35,6 +47,8 @@ function showBan(banned) {
   $('#banned-title').replaceChildren();
   if (!banned) return;
   closeViewer();
+  closeMenu();
+  stopSpeaking();
   $('#banned-title').append(render('Ten czat został zbanowany'));
   banInk = write($('#banned-title'), new Promise(done => setTimeout(done, 650)), () => {});
   $('#banned-new').focus();
@@ -42,14 +56,24 @@ function showBan(banned) {
 
 const chat = thread($('#messages'), '/api/chat', {
   seen: id => entry(id)?.seen ?? 0,
+  waits: () => Boolean(wait.state),
+  decorate,
+  onRate: markRate,
   onError: showError,
-  onAnswer: el => wait.handOver(el),
+  onAnswer(el) {
+    const logo = wait.handOver(el);
+    if (document.hidden) document.title = `Nowa odpowiedź · ${NAME}`;
+    controls();
+    return logo;
+  },
+  onWritten: () => controls(),
   onData(id, { count, last, pending, typing, banned }) {
     showBan(banned);
     const c = entry(id);
     if (c && c.seen !== count) { c.seen = count; c.at = last?.at ?? c.at; store(); }
-    if (banned || !(pending || last?.from === 'user')) return wait.hide();
-    expect(typing ? 'typing' : 'waiting');
+    if (banned || !(pending || last?.from === 'user')) wait.hide();
+    else expect(typing ? 'typing' : 'waiting');
+    controls();
   },
 });
 const wait = waiting(chat.tail);
@@ -59,6 +83,86 @@ function expect(state, logo) {
   if (!fresh) return;
   prepare($('#messages'));
   chat.follow();
+}
+const TITLE = document.title;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = TITLE; });
+
+/** Kwadrat zamiast strzałki: cofa pytanie, na które nikt jeszcze nie odpisał, albo od razu pokazuje całą odpowiedź. */
+function controls() {
+  const waits = Boolean(wait.state && chat.id && !chat.pending && chat.last?.m.from === 'user');
+  $('#messages').classList.toggle('waits', waits);
+  if (chat.writing) box.onStop('Pokaż od razu całą odpowiedź', chat.skip);
+  else if (waits) box.onStop('Cofnij pytanie', takeBack);
+  else box.onStop();
+}
+let taking = false;
+async function takeBack() {
+  if (taking) return;
+  taking = true;
+  const id = chat.id, mine = chat.visit, { m, n } = chat.last;
+  try {
+    const images = (await Promise.all((m.images ?? []).map(reuse))).filter(Boolean); // zanim znikną z serwera
+    const { empty } = await api('/api/chat', { action: 'take', id, n });
+    if (empty) saved = saved.filter(c => c.id !== id);
+    store();
+    const here = mine === chat.visit;
+    if (here && empty) open(null);
+    else if (here) await chat.poll();
+    draw();
+    if (here && !m.again) box.restore(m.text, images);
+  } catch (e) {
+    if (mine === chat.visit) { showError(e); chat.poll(); }
+  }
+  taking = false;
+}
+async function again() {
+  const mine = chat.visit, undo = chat.preview({ from: 'user', text: '', again: true });
+  stopSpeaking();
+  expect('waiting');
+  controls();
+  try {
+    await api('/api/chat', { action: 'again', id: chat.id });
+    if (mine === chat.visit) await chat.poll();
+  } catch (e) {
+    if (mine !== chat.visit) return;
+    undo();
+    wait.hide();
+    controls();
+    showError(e);
+  }
+}
+
+// Przyciski pod wiadomościami
+function decorate(el, m, n) {
+  if (m.again) return;
+  const foot = el.querySelector('.foot');
+  if (m.from === 'user') return foot.prepend(iconButton('tool edit', 'Edytuj pytanie', 'pencil', takeBack));
+  const rate = (value, label, icon) => {
+    const b = iconButton('tool rate', label, icon, () => {
+      const next = b.getAttribute('aria-pressed') === 'true' ? 0 : value;
+      chat.rate(n, next);
+      if (next) move(b.firstElementChild, [{ transform: 'none' }, { transform: `translateY(${-5 * value}px) rotate(${-14 * value}deg) scale(1.18)`, offset: .4 }, { transform: 'none' }], { duration: 420 });
+      api('/api/chat', { action: 'rate', id: chat.id, n, value: next }).catch(showError);
+    });
+    b.dataset.value = value;
+    b.setAttribute('aria-pressed', 'false');
+    return b;
+  };
+  const voice = canSpeak && m.text && iconButton('tool', 'Czytaj na głos', 'speak', () => {
+    if (voice.classList.contains('said')) return stopSpeaking();
+    speak(m.text, () => show(false));
+    show(true);
+  });
+  const show = on => {
+    voice.classList.toggle('said', on);
+    voice.innerHTML = ICONS[on ? 'stop' : 'speak'];
+    voice.title = on ? 'Przestań czytać' : 'Czytaj na głos';
+    voice.setAttribute('aria-label', voice.title);
+  };
+  foot.lastElementChild.before(...[rate(1, 'Dobra odpowiedź', 'up'), rate(-1, 'Słaba odpowiedź', 'down'), voice, iconButton('tool redo', 'Poproś o inną odpowiedź', 'again', again)].filter(Boolean));
+}
+function markRate(el, value) {
+  for (const b of el.querySelectorAll('.rate')) b.setAttribute('aria-pressed', String(Number(b.dataset.value) === value));
 }
 
 const narrow = matchMedia('(max-width: 820px)');
@@ -88,7 +192,7 @@ async function greet() {
 }
 
 const swipe = swipeRows($('#list'));
-async function remove(c, button) {
+async function remove(c, button = {}) {
   button.disabled = true;
   try { await api('/api/chat', { action: 'delete', id: c.id }); } catch (e) {
     if (e.status !== 404) { button.disabled = false; return showError(e); } // 404: już jej nie ma
@@ -99,7 +203,31 @@ async function remove(c, button) {
   if (chat.id === c.id) open(null); else draw();
 }
 
-const TRASH = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.500h12M8 5.300V3.800h4v1.500M5.500 5.500l.7 9.200a2 2 0 0 0 2 1.800h3.600a2 2 0 0 0 2-1.800l.7-9.200"/></svg>';
+const canShare = Boolean(navigator.share) && matchMedia('(hover: none)').matches;
+/** Cała rozmowa jako zwykły tekst: na telefonie do udostępnienia, na komputerze do pobrania. */
+async function exportChat(c) {
+  try {
+    const { messages } = await api(`/api/chat?id=${c.id}&after=0`);
+    const day = new Intl.DateTimeFormat('pl', { dateStyle: 'medium', timeStyle: 'short' });
+    const text = [c.title, ...messages.filter(m => m.text || m.images).map(m => `${m.from === 'admin' ? NAME : 'Ty'}, ${day.format(m.at)}\n${[m.text, m.images && `[obrazy: ${m.images.length}]`].filter(Boolean).join('\n')}`)].join('\n\n');
+    if (canShare) {
+      try { return await navigator.share({ title: c.title, text }); } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    Object.assign(document.createElement('a'), { href: url, download: `${c.title.replace(/[^\p{L}\p{N} -]/gu, '').trim().slice(0, 60) || 'Rozmowa'}.txt` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { showError(e); }
+}
+const rowMenu = (c, button) => popMenu(button, c.title, [
+  { label: c.pin ? 'Odepnij' : 'Przypnij', icon: 'pin', run() { c.pin = !c.pin || undefined; store(); draw(); } },
+  { label: 'Zmień nazwę', icon: 'pencil', async run() {
+    const title = await askText('Nazwa rozmowy', 'Zapisz', c.title, 80);
+    if (title) { c.title = title; store(); draw(); }
+  } },
+  { label: canShare ? 'Udostępnij' : 'Pobierz', icon: canShare ? 'share' : 'save', run: () => exportChat(c) },
+  { label: 'Usuń', icon: 'trash', danger: true, async run() { if (await ask('Usunąć tę rozmowę? Nie da się jej odzyskać.', 'Usuń')) remove(c); } },
+]);
+
 function conversationRow(c) {
   const row = make('div', c.id === swipe.openId ? 'conv swipe open' : 'conv swipe');
   row.dataset.chat = c.id;
@@ -108,21 +236,19 @@ function conversationRow(c) {
   b.append(make('span', '', c.title));
   if (c.id === chat.id) b.setAttribute('aria-current', 'true');
   b.onclick = () => open(c.id);
-  const x = make('button', 'remove');
-  x.type = 'button';
-  x.innerHTML = TRASH;
-  x.setAttribute('aria-label', `Usuń rozmowę: ${c.title}`);
-  x.onclick = async () => { if (await ask('Usunąć tę rozmowę? Nie da się jej odzyskać.', 'Usuń')) remove(c, x); };
+  const more = iconButton('more', `Opcje rozmowy: ${c.title}`, 'more', () => rowMenu(c, more));
+  more.title = 'Opcje';
   const trash = make('button', 'trash', 'Usuń'); // po przesunięciu w lewo
   trash.type = 'button';
   trash.tabIndex = -1;
   trash.onclick = () => remove(c, trash);
-  row.append(b, x, trash);
+  row.append(b, more, trash);
   return row;
 }
 
 const DAY = 24 * 3600 * 1000;
-function group({ at = 0 }) {
+function group({ at = 0, pin }) {
+  if (pin) return 'Przypięte';
   if (isToday(at)) return 'Dzisiaj';
   if (isToday(at + DAY)) return 'Wczoraj';
   return Date.now() - at < 7 * DAY ? 'Ostatnie 7 dni' : 'Wcześniej';
@@ -132,10 +258,10 @@ function draw() {
   $('#title').textContent = entry(chat.id)?.title || '';
   if (swipe.moving) return;
   const q = $('#search').value.trim().toLowerCase();
-  const found = saved.filter(c => c.title.toLowerCase().includes(q));
+  const found = saved.filter(c => c.title.toLowerCase().includes(q)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   const nodes = [];
   const change = () => $('#list').replaceChildren(...nodes);
-  for (const label of ['Dzisiaj', 'Wczoraj', 'Ostatnie 7 dni', 'Wcześniej']) {
+  for (const label of ['Przypięte', 'Dzisiaj', 'Wczoraj', 'Ostatnie 7 dni', 'Wcześniej']) {
     const rows = found.filter(c => group(c) === label);
     if (rows.length) nodes.push(make('h2', '', label), ...rows.map(conversationRow));
   }
@@ -156,11 +282,13 @@ function crossOver(change) {
 function open(id) {
   starting = false;
   wait.hide();
+  stopSpeaking();
   showBan(false);
   showError(null);
   showExamples(null);
   const wasEmpty = $('main').classList.contains('empty');
   chat.open(id);
+  controls();
   if (wasEmpty === !id) draw(); else crossOver(draw);
   if (!id && !wasEmpty) greet();
   if (narrow.matches) toggleMenu(false);
@@ -178,11 +306,13 @@ const box = composer($('#form'), async (text, images, previews) => {
   }
   const undo = chat.preview({ from: 'user', text, images: previews });
   expect(waited || 'waiting', logo);
+  controls();
   let id;
   try { ({ id } = await api('/api/chat', { id: current || undefined, text, images })); } catch (e) {
     if (mine === chat.visit) {
       undo();
       if (!waited) wait.hide();
+      controls();
       if (!current) { starting = false; crossOver(draw); greet(); } else if (e.status === 403) chat.poll();
     }
     throw e;
