@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { redis } from '../lib/store.js';
-import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, findConversation } from '../lib/common.js';
+import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, withdrawImage } from '../lib/common.js';
 import { cleanImages, saveImages } from '../lib/images.js';
 
 const SESSION = 12 * 3600;
@@ -33,10 +33,10 @@ export const GET = handle(async request => {
   await requireAdmin(request);
   const q = new URL(request.url).searchParams;
   if (q.has('id')) {
-    const { id } = await findConversation(q.get('id'));
+    const { id, gone } = await findConversation(q.get('id'));
     const result = await messagesAfter(id, q.get('after'));
     if (result.messages.length) await redis(['HSET', `conv:${id}`, 'unread', 0]);
-    return json(result);
+    return json({ ...result, gone });
   }
   const [ids] = await redis(['ZREVRANGE', 'convs', 0, 99]);
   const rows = await redis(...ids.map(id => ['HGETALL', `conv:${id}`]));
@@ -71,6 +71,14 @@ export const POST = handle(async request => {
   if (body.action === 'ban') {
     const { id } = await findConversation(body.id);
     await redis(['HSET', `conv:${id}`, 'banned', body.banned ? 1 : 0, 'unread', 0], ['DEL', `typing:${id}`]);
+    return json({ ok: true });
+  }
+  if (body.action === 'undo') {
+    await withdrawImage(await findConversation(body.id), body.image);
+    return json({ ok: true });
+  }
+  if (body.action === 'delete') {
+    await deleteConversation((await findConversation(body.id)).id);
     return json({ ok: true });
   }
   throw new HttpError(400, 'Nieznana akcja.');

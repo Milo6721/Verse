@@ -111,8 +111,14 @@ viewer.onclick = () => viewer.close();
 document.body.append(viewer);
 export const closeViewer = () => viewer.close();
 
-/** Obrazy w wiadomości. Rozmiar jest znany z góry, więc nic nie skacze przy wczytywaniu. */
-export function pictures(images) {
+/** Zdejmuje cofnięty obraz z ekranu, także z podglądu. */
+export function dropPicture(id) {
+  document.querySelector(`.pic-box[data-image="${CSS.escape(id)}"]`)?.remove();
+  if (viewer.open && viewer.dataset.image === id) viewer.close();
+}
+
+/** Obrazy w wiadomości. onUndo(id): gdy podane, każdy obraz ma przycisk „Cofnij”. Rozmiar jest znany z góry, więc nic nie skacze przy wczytywaniu. */
+export function pictures(images, onUndo) {
   const box = Object.assign(document.createElement('div'), { className: 'pics' });
   const size = images.length > 1 ? 180 : 320;
   for (const { id, w, h } of images) {
@@ -120,15 +126,24 @@ export function pictures(images) {
     b.style.width = `${Math.round(Math.max(64, Math.min(w, size, size * w / h)))}px`;
     b.style.aspectRatio = `${w} / ${h}`;
     const src = `/api/image?id=${encodeURIComponent(id)}`;
+    const frame = Object.assign(document.createElement('div'), { className: 'pic-box' });
+    frame.dataset.image = id;
     const img = Object.assign(document.createElement('img'), { src, alt: '' });
     img.onerror = () => b.replaceWith(Object.assign(document.createElement('p'), { className: 'pic-gone', textContent: 'Tego obrazu już nie ma.' }));
     b.append(img);
     b.onclick = () => {
       const close = button('icon', 'Zamknij', '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>');
       viewer.replaceChildren(Object.assign(document.createElement('img'), { src, alt: 'Obraz z wiadomości' }), close);
+      viewer.dataset.image = id;
       viewer.showModal();
     };
-    box.append(b);
+    frame.append(b);
+    if (onUndo) {
+      const undo = button('undo', 'Cofnij obraz', 'Cofnij');
+      undo.onclick = () => onUndo(id, undo);
+      frame.append(undo);
+    }
+    box.append(frame);
   }
   return box;
 }

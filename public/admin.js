@@ -1,4 +1,5 @@
 import { $, api, composer, make, thread, when } from './shared.js';
+import { swipeRows } from './swipe.js';
 
 const text = $('#text');
 let inside = false, filter = 'waiting', conversations = [], typedAt = 0;
@@ -14,7 +15,31 @@ const showError = e => {
   if (e?.status === 404 && chat.id) { select(null); refresh(); return; } // użytkownik usunął rozmowę
   $('#status').textContent = e ? e.message : '';
 };
-const chat = thread($('#messages'), '/api/admin', { onError: showError });
+let undoing = Promise.resolve(); // po kolei, żeby dwa cofnięcia naraz się nie nadpisały
+const chat = thread($('#messages'), '/api/admin', {
+  onError: showError,
+  onUndo(image, button) {
+    if (!confirm('Cofnąć ten obraz? Zniknie też u użytkownika.')) return;
+    const id = chat.id;
+    button.disabled = true;
+    undoing = undoing.then(() => api('/api/admin', { action: 'undo', id, image })).then(async () => {
+      if (chat.id === id) await chat.poll();
+      await refresh();
+    }).catch(e => { button.disabled = false; $('#status').textContent = e.message; });
+  },
+});
+
+const swipe = swipeRows($('#list'));
+async function removeChat(c, button) {
+  button.disabled = true;
+  if (chat.id === c.id) select(null);
+  try { await api('/api/admin', { action: 'delete', id: c.id }); } catch (e) {
+    if (e.status !== 404) { button.disabled = false; return showError(e); } // 404: już jej nie ma
+  }
+  swipe.close();
+  conversations = conversations.filter(o => o.id !== c.id);
+  draw();
+}
 
 async function select(c) {
   $('main').classList.toggle('empty', !c);
@@ -36,23 +61,31 @@ function draw() {
   $('#ban').hidden = !current;
   $('#ban').textContent = current?.banned ? 'Unban this chat' : 'Ban this chat';
   $('#panel').classList.toggle('is-banned', Boolean(current?.banned));
+  if (swipe.moving) return; // lista odświeży się po puszczeniu wiersza
   const q = $('#search').value.trim().toLowerCase();
   const rows = (filter === 'waiting' ? waiting : conversations).filter(c => `${c.title} ${c.last}`.toLowerCase().includes(q));
-  const focused = document.activeElement?.dataset?.id;
+  const focused = document.activeElement?.closest('#list .swipe')?.dataset.chat;
+  const part = document.activeElement?.matches('.trash') ? '.trash' : '.row';
   $('#list').replaceChildren(...rows.map(c => {
     const b = make('button', c.unread ? 'row unread' : 'row');
     b.type = 'button';
-    b.dataset.id = c.id;
     if (c.id === chat.id) b.setAttribute('aria-current', 'true');
     b.append(make('span', 'row-title', c.title), make('time', '', when(c.at)),
       make('span', 'row-last', c.banned ? 'Zbanowany' : c.from === 'admin' ? `Ty: ${c.last.replace(/\*\*|`/g, '')}` : c.unread ? `Nowe wiadomości: ${c.unread}` : 'Czeka na odpowiedź'));
     b.onclick = () => select(c);
-    return b;
+    const trash = make('button', 'trash', 'Usuń');
+    trash.type = 'button';
+    trash.setAttribute('aria-label', `Usuń rozmowę: ${c.title}`);
+    trash.onclick = () => removeChat(c, trash);
+    const box = make('div', c.id === swipe.openId ? 'swipe open' : 'swipe');
+    box.dataset.chat = c.id;
+    box.append(b, trash);
+    return box;
   }));
   if (!rows.length) {
     $('#list').append(make('p', 'hint', q ? 'Nic nie znaleziono.' : filter === 'waiting' ? 'Wszystko odpisane. Nowe pytania pojawią się tu same.' : 'Nie ma jeszcze pytań.'));
   }
-  if (focused) $(`#list [data-id="${focused}"]`)?.focus();
+  if (focused) $(`#list [data-chat="${focused}"] ${part}`)?.focus();
 }
 
 async function refresh() {

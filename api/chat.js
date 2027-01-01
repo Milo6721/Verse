@@ -5,9 +5,9 @@ import { cleanImages, saveImages } from '../lib/images.js';
 
 export const GET = handle(async request => {
   const q = new URL(request.url).searchParams;
-  const { id, banned } = await findConversation(q.get('id'));
+  const { id, banned, gone } = await findConversation(q.get('id'));
   const [data, [typing]] = await Promise.all([messagesAfter(id, q.get('after')), redis(['EXISTS', `typing:${id}`])]);
-  return json({ ...data, typing: Boolean(typing), banned });
+  return json({ ...data, typing: Boolean(typing), banned, gone });
 });
 
 export const POST = handle(async request => {

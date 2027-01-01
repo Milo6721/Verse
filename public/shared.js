@@ -1,7 +1,7 @@
 import { NAME } from './config.js';
 import { render, write } from './write.js';
 import { MARK } from './mark.js';
-import { attachments, pictures } from './images.js';
+import { attachments, dropPicture, pictures } from './images.js';
 
 export const $ = s => document.querySelector(s);
 for (const el of document.querySelectorAll('[data-name]')) el.textContent = NAME;
@@ -29,7 +29,9 @@ const day = new Intl.DateTimeFormat('pl', { day: 'numeric', month: 'short' });
 export const isToday = at => new Date(at).toDateString() === new Date().toDateString();
 export const when = at => (isToday(at) ? time : day).format(at);
 
-function message(m) {
+const isEmpty = m => !m.text && !m.images?.length; // np. wiadomość, z której cofnięto jedyny obraz
+
+function message(m, onUndo) {
   const el = make('article', `msg ${m.from === 'admin' ? 'answer' : 'question'}`);
   const body = make('div', 'body');
   const foot = make('div', 'foot');
@@ -46,7 +48,7 @@ function message(m) {
     if (m.text) foot.append(copy);
   } else body.textContent = m.text;
   body.hidden = !m.text;
-  const pics = m.images ? [pictures(m.images)] : [];
+  const pics = m.images ? [pictures(m.images, m.from === 'admin' && onUndo)] : [];
   el.append(...(m.from === 'admin' ? [body, ...pics] : [...pics, body]), foot);
   return el;
 }
@@ -54,10 +56,11 @@ function message(m) {
 /**
  * Rozmowa na ekranie; dociąga nowe wiadomości co kilka sekund.
  * seen(id): ile wiadomości już widziano (nowsze odpowiedzi piszą się na żywo).
+ * onUndo(obraz, przycisk): w panelu, cofnięcie wysłanego obrazu.
  * onData(id, { count, last, typing, banned }): po każdym udanym pobraniu.
  */
-export function thread(box, endpoint, { seen, onData, onError }) {
-  let id = null, count = 0, last = null, busy = false, again = false, visit = 0, job = null, soon = false;
+export function thread(box, endpoint, { seen, onData, onUndo, onError }) {
+  let id = null, count = 0, shown = [], busy = false, again = false, visit = 0, job = null, soon = false;
   const nearEnd = () => box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   const toEnd = () => { box.scrollTop = box.scrollHeight; };
   const list = make('div', 'sheet');
@@ -72,13 +75,15 @@ export function thread(box, endpoint, { seen, onData, onError }) {
     busy = true;
     const mine = visit, asked = id;
     try {
-      const { from, messages, typing, banned } = await api(`${endpoint}?id=${asked}&after=${count}`);
+      const { from, messages, typing, banned, gone = [] } = await api(`${endpoint}?id=${asked}&after=${count}`);
       if (mine === visit) {
         if (from === count && messages.length) {
           const stick = count === 0 || nearEnd() || messages.at(-1).from === 'user';
           const known = seen ? seen(asked) : Infinity;
           messages.forEach((m, i) => {
-            const el = message(m);
+            if (isEmpty(m)) return;
+            const el = message(m, onUndo);
+            shown.push({ m, el });
             list.append(el);
             if (m.from === 'admin' && count + i >= known) {
               live.textContent = m.text || 'Obraz';
@@ -94,9 +99,17 @@ export function thread(box, endpoint, { seen, onData, onError }) {
             }
           });
           count += messages.length;
-          last = messages.at(-1);
           if (stick) requestAnimationFrame(toEnd);
         }
+        for (const image of gone) {
+          const i = shown.findIndex(({ m }) => m.images?.some(p => p.id === image));
+          if (i < 0) continue;
+          const { m, el } = shown[i];
+          m.images = m.images.filter(p => p.id !== image);
+          dropPicture(image);
+          if (isEmpty(m)) { el.remove(); shown.splice(i, 1); }
+        }
+        const last = shown.at(-1)?.m ?? null;
         soon = Boolean(typing);
         onData?.(asked, { count, last, typing, banned, tail });
         onError(null);
@@ -114,7 +127,7 @@ export function thread(box, endpoint, { seen, onData, onError }) {
     get id() { return id; },
     open(next) {
       job?.stop(); job = null;
-      visit++; id = next; count = 0; last = null;
+      visit++; id = next; count = 0; shown = [];
       list.replaceChildren(); tail.replaceChildren();
       return poll();
     },

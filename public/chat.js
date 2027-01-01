@@ -11,7 +11,14 @@ const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved.slice
 const entry = id => saved.find(c => c.id === id);
 
 const status = $('#status');
-const showError = e => { status.textContent = e ? e.message : ''; };
+const showError = e => {
+  if (e?.status === 404 && chat.id) { // admin usunął rozmowę albo minęło 90 dni
+    saved = saved.filter(c => c.id !== chat.id);
+    store();
+    open(null);
+    status.textContent = 'Ta rozmowa została usunięta.';
+  } else status.textContent = e ? e.message : '';
+};
 
 // Słowa pokazywane po kolei, gdy pytanie czeka na odpowiedź. Można dopisać własne.
 const WORDS = ['Thinking', 'Reversing', 'Pondering', 'Versing', 'Conversing', 'Musing', 'Traversing', 'Rhyming', 'Rehearsing', 'Scribbling'];
