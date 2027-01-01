@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Panel: {nazwa}</title>
+  <link rel="icon" href="/logo.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form>
+      <img src="/logo.png" alt="" width="56" height="56">
+      <h1>Panel admina</h1>
+      <label class="sr" for="code">Kod dostępu</label>
+      <input id="code" type="password" placeholder="Kod dostępu" autocomplete="current-password" required>
+      <button class="primary" type="submit">Zaloguj</button>
+      <p id="login-status" class="status" role="alert"></p>
+    </form>
+  </div>
+  <div id="panel" class="app admin" hidden>
+    <aside>
+      <div class="brand"><img src="/logo.png" alt="" width="30" height="30"><span data-name></span></div>
+      <div class="tabs" role="group" aria-label="Filtr rozmów">
+        <button type="button" data-filter="waiting" aria-pressed="true">Czekają <span id="n-waiting">0</span></button>
+        <button type="button" data-filter="all" aria-pressed="false">Wszystkie <span id="n-all">0</span></button>
+      </div>
+      <div class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="m13 13 3.500 3.500"/></svg>
+        <label class="sr" for="search">Szukaj w rozmowach</label>
+        <input id="search" type="search" placeholder="Szukaj"></div>
+      <nav id="list" aria-label="Rozmowy"></nav>
+      <button id="logout" class="item" type="button">Wyloguj</button>
+    </aside>
+    <main class="empty">
+      <header class="bar">
+        <button id="back" class="icon" type="button" aria-label="Wróć do listy"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4.500M9.500 5l-5 5 5 5"/></svg></button>
+        <span id="title"></span>
+      </header>
+      <div id="hello"><p>Wybierz pytanie z listy, żeby odpowiedzieć.</p></div>
+      <div id="messages" class="messages" role="region" aria-label="Wiadomości" tabindex="0"></div>
+      <div class="dock">
+        <p id="status" class="status" role="status"></p>
+        <form id="form" class="composer">
+          <label class="sr" for="text">Twoja odpowiedź</label>
+          <textarea id="text" rows="1" maxlength="6000" placeholder="Napisz odpowiedź"></textarea>
+          <div class="tools">
+            <div class="format" role="group" aria-label="Formatowanie">
+              <button type="button" data-wrap="**">Pogrub</button>
+              <button type="button" data-line="- ">Lista</button>
+              <button type="button" data-wrap="`">Kod</button>
+            </div>
+            <button class="send" type="submit" aria-label="Wyślij odpowiedź"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4.500M5 9.500l5-5 5 5"/></svg></button></div>
+        </form>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

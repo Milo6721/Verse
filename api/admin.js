@@ -1,0 +1,70 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { redis } from '../lib/store.js';
+import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, readBody, requireConversation } from '../lib/common.js';
+
+const SESSION = 12 * 3600;
+const sha = s => createHash('sha256').update(s).digest();
+const sessionKey = t => `admin:${sha(t).toString('hex')}`;
+const tokenOf = request => request.headers.get('cookie')?.match(/(?:^|;\s*)admin=([0-9a-f]{64})/)?.[1];
+const cookie = (value, age) =>
+  `admin=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${age}${process.env.VERCEL ? '; Secure' : ''}`;
+
+async function requireAdmin(request) {
+  const token = tokenOf(request);
+  const [ok] = token ? await redis(['GET', sessionKey(token)]) : [];
+  if (!ok) throw new HttpError(401, 'Zaloguj się.');
+  return token;
+}
+
+async function login(request, code) {
+  const expected = process.env.ADMIN_CODE || (process.env.VERCEL ? null : '1111');
+  if (!expected) throw new HttpError(503, 'Brak kodu: ustaw zmienną ADMIN_CODE na Vercelu i zrób ponowny deploy.');
+  const mine = `rl:login:${ip(request)}`;
+  const all = 'rl:login:all';
+  if (!(await limit(mine, 5, 900)) || !(await limit(all, 50, 3600))) throw new HttpError(429, 'Za dużo prób. Spróbuj ponownie później.');
+  if (!timingSafeEqual(sha(String(code ?? '')), sha(expected))) throw new HttpError(401, 'Zły kod.');
+  const token = randomBytes(32).toString('hex');
+  await redis(['SET', sessionKey(token), '1', 'EX', SESSION], ['DEL', mine], ['INCRBY', all, -1]);
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION) });
+}
+
+export const GET = handle(async request => {
+  await requireAdmin(request);
+  const q = new URL(request.url).searchParams;
+  if (q.has('id')) {
+    const id = await requireConversation(q.get('id'));
+    const result = await messagesAfter(id, q.get('after'));
+    if (result.messages.length) await redis(['HSET', `conv:${id}`, 'unread', 0]);
+    return json(result);
+  }
+  const [ids] = await redis(['ZREVRANGE', 'convs', 0, 99]);
+  const rows = await redis(...ids.map(id => ['HGETALL', `conv:${id}`]));
+  const conversations = rows.flatMap((flat, i) => {
+    const h = {};
+    for (let j = 0; j < (flat?.length ?? 0); j += 2) h[flat[j]] = flat[j + 1];
+    return h.at ? [{ id: ids[i], title: String(h.title), last: String(h.last), from: h.from, at: Number(h.at), unread: Number(h.unread) }] : [];
+  });
+  return json({ conversations });
+});
+
+export const POST = handle(async request => {
+  const body = await readBody(request);
+  if (body.action === 'login') return login(request, body.code);
+  const token = await requireAdmin(request);
+  if (body.action === 'logout') {
+    await redis(['DEL', sessionKey(token)]);
+    return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
+  }
+  if (body.action === 'reply') {
+    const text = cleanText(body.text, 6000);
+    const id = await requireConversation(body.id);
+    await addMessage(id, 'admin', text);
+    await redis(['DEL', `typing:${id}`]);
+    return json({ ok: true });
+  }
+  if (body.action === 'typing') {
+    await redis(['SET', `typing:${await requireConversation(body.id)}`, '1', 'EX', 8]);
+    return json({ ok: true });
+  }
+  throw new HttpError(400, 'Nieznana akcja.');
+});

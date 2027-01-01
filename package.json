@@ -1,0 +1,7 @@
+{
+  "name": "czat",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "dev": "node dev.js" }
+}

@@ -1,0 +1,137 @@
+import { NAME } from './config.js';
+import { render, write } from './write.js';
+import { MARK } from './mark.js';
+
+export const $ = s => document.querySelector(s);
+for (const el of document.querySelectorAll('[data-name]')) el.textContent = NAME;
+document.title = document.title.replace('{nazwa}', NAME);
+
+export function make(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+export async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(path, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch { throw new Error('Brak połączenia z internetem.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Nie udało się. Spróbuj ponownie.'), { status: res.status });
+  return data;
+}
+
+const time = new Intl.DateTimeFormat('pl', { hour: '2-digit', minute: '2-digit' });
+const day = new Intl.DateTimeFormat('pl', { day: 'numeric', month: 'short' });
+export const isToday = at => new Date(at).toDateString() === new Date().toDateString();
+export const when = at => (isToday(at) ? time : day).format(at);
+
+function message(m) {
+  const el = make('article', `msg ${m.from === 'admin' ? 'answer' : 'question'}`);
+  const body = make('div', 'body');
+  const foot = make('div', 'foot');
+  foot.append(make('time', '', when(m.at)));
+  if (m.from === 'admin') {
+    el.innerHTML = MARK;
+    body.append(render(m.text));
+    const copy = make('button', 'link', 'Kopiuj');
+    copy.type = 'button';
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(m.text); copy.textContent = 'Skopiowano'; } catch { copy.textContent = 'Nie udało się skopiować'; }
+      setTimeout(() => { copy.textContent = 'Kopiuj'; }, 1800);
+    };
+    foot.append(copy);
+  } else body.textContent = m.text;
+  el.append(body, foot);
+  return el;
+}
+
+/**
+ * Rozmowa na ekranie; dociąga nowe wiadomości co kilka sekund.
+ * seen(id): ile wiadomości już widziano (nowsze odpowiedzi piszą się na żywo).
+ * onData(id, { count, last, typing }): po każdym udanym pobraniu.
+ */
+export function thread(box, endpoint, { seen, onData, onError }) {
+  let id = null, count = 0, last = null, busy = false, again = false, visit = 0, job = null;
+  const nearEnd = () => box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  const toEnd = () => { box.scrollTop = box.scrollHeight; };
+  const list = make('div', 'sheet');
+  const tail = make('div', 'sheet tail');
+  const live = make('div', 'sr');
+  live.setAttribute('aria-live', 'polite');
+  box.append(list, tail, live);
+
+  async function poll() {
+    if (!id) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    const mine = visit, asked = id;
+    try {
+      const { from, messages, typing } = await api(`${endpoint}?id=${asked}&after=${count}`);
+      if (mine === visit) {
+        if (from === count && messages.length) {
+          const stick = count === 0 || nearEnd() || messages.at(-1).from === 'user';
+          const known = seen ? seen(asked) : Infinity;
+          messages.forEach((m, i) => {
+            const el = message(m);
+            list.append(el);
+            if (m.from === 'admin' && count + i >= known) {
+              live.textContent = m.text;
+              el.classList.add('writing');
+              const previous = job;
+              const mineJob = write(el.querySelector('.body'), previous?.done, () => { if (nearEnd()) toEnd(); });
+              job = { done: mineJob.done, stop() { previous?.stop(); mineJob.stop(); } };
+              mineJob.done.then(() => el.classList.remove('writing'));
+            }
+          });
+          count += messages.length;
+          last = messages.at(-1);
+          if (stick) requestAnimationFrame(toEnd);
+        }
+        onData?.(asked, { count, last, typing, tail });
+        onError(null);
+      }
+    } catch (e) { if (mine === visit) onError(e); }
+    busy = false;
+    if (again) { again = false; await poll(); }
+  }
+  setInterval(() => { if (!document.hidden) poll(); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  return {
+    poll,
+    get id() { return id; },
+    open(next) {
+      job?.stop(); job = null;
+      visit++; id = next; count = 0; last = null;
+      list.replaceChildren(); tail.replaceChildren();
+      return poll();
+    },
+  };
+}
+
+/** Pole wiadomości: Enter wysyła, Shift+Enter robi nową linię. */
+export function composer(form, send, onError) {
+  const input = form.querySelector('textarea');
+  const button = form.querySelector('[type=submit]');
+  const fit = () => {
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 220)}px`;
+    form.classList.toggle('ready', Boolean(input.value.trim()));
+  };
+  input.addEventListener('input', fit);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+  });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || button.disabled) return;
+    button.disabled = true;
+    try { await send(text); input.value = ''; fit(); onError(null); } catch (err) { onError(err); }
+    button.disabled = false;
+    input.focus();
+  });
+  return { set(text) { input.value = text; fit(); input.focus(); input.setSelectionRange(text.length, text.length); } };
+}
