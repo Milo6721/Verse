@@ -48,7 +48,7 @@ const chat = thread($('#messages'), '/api/chat', {
       tail.append(makeDots());
     }
     // Zmieniamy tylko tempo, więc kółko i kropki nie przeskakują.
-    for (const e of tail.querySelectorAll('.ring, .dots i')) for (const a of e.getAnimations()) a.updatePlaybackRate(typing ? 1.4 : 1);
+    for (const e of tail.querySelectorAll('.ring, .dots i')) for (const a of e.getAnimations()) a.updatePlaybackRate(typing ? 1.25 : 1);
     tail.querySelector('p')?.remove();
     tail.append(typing ? make('p', '', 'Ktoś właśnie pisze odpowiedź') : changingWord(last.at));
     $('#messages').scrollTop = $('#messages').scrollHeight;

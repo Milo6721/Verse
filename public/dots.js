@@ -1,6 +1,6 @@
 // Trzy kropki zaplatające warkocz jednym ciągłym ruchem, bez przystanków.
 // Każda płynie po tej samej gładkiej pętli, przesunięta o 1/3: od brzegu do środka dołem, ze środka na drugi brzeg górą.
-const CYCLE = 4000; // ms na pełną pętlę; w tym czasie kółko logo obraca się dwa razy
+const CYCLE = 2400; // ms na pełną pętlę; w tym czasie kółko logo obraca się dwa razy
 const WIDTH = 13;   // px od środka do brzegu
 const HEIGHT = 6.5;   // px w górę i w dół
 const SAMPLES = 96;
