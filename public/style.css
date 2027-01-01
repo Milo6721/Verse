@@ -92,6 +92,11 @@ main.empty { overflow-y: auto; }
 .body code, .body pre { font: 14.500px/1.600 ui-monospace, Menlo, Consolas, monospace; background: var(--bubble); border-radius: 6px; }
 .body code { padding: 2px 6px; }
 .body pre { padding: 14px 16px; border-radius: 12px; overflow-x: auto; }
+/* Słowo w trakcie pisania: miejsce trzyma przezroczysty tekst, a litery rysuje płótno (pen.js) */
+.inked { position: relative; display: inline-block; color: transparent; }
+.inked.dry { color: inherit; }
+.inked canvas { position: absolute; pointer-events: none; max-width: none; }
+.probe { display: inline-block; width: 0; height: 0; }
 .word { display: inline-block; max-width: 100%; animation: pen linear both; }
 @keyframes pen { from { clip-path: inset(-.4em 100% -.4em -.2em); } to { clip-path: inset(-.4em -.3em -.4em -.2em); } }
 @keyframes appear { from { opacity: 0; } }
@@ -137,10 +142,9 @@ main.empty { overflow-y: auto; }
 .admin .question .foot { justify-content: flex-start; padding-left: 4px; }
 .admin .answer { align-self: flex-end; max-width: 80%; padding-left: 0; }
 .admin .answer .mark { display: none; }
-.admin .answer .body { padding: 10px 16px; background: var(--bubble); border-radius: 16px; font-size: 17px; line-height: 1.500; min-height: 0; }
+.admin .answer .body { padding: 0; font-size: 17px; line-height: 1.500; min-height: 0; } /* bez tła */
 .admin .answer .body > :last-child { margin-bottom: 0; }
-.admin .answer :is(code, pre) { background: var(--raise); }
-.admin .answer .foot { justify-content: flex-end; padding-right: 4px; }
+.admin .answer .foot { justify-content: flex-end; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; margin-bottom: 6px; background: var(--hover); border-radius: 11px; }
 .tabs button { min-height: 36px; border-radius: 8px; color: var(--soft); font-size: 16px; }
 .tabs [aria-pressed=true] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 3px #2b25181f; }

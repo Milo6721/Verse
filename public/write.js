@@ -1,3 +1,5 @@
+import { glyph, wordInk } from './pen.js';
+
 // Zamiana tekstu odpowiedzi na akapity, listy i kod oraz efekt pisania na żywo.
 // Wszystko powstaje przez textContent, więc treść nigdy nie jest traktowana jak HTML.
 
@@ -51,41 +53,83 @@ export function render(text) {
   return out;
 }
 
-/** Pisze gotową treść litera po literze, od lewej do prawej, jak długopisem. Zwraca { done, stop }. */
+const letters = word => (Intl.Segmenter ? Array.from(new Intl.Segmenter('pl').segment(word), x => x.segment) : [...word]);
+
+/** Pisze gotową treść odręcznie: kreska po kresce, kilka liter naraz. Zwraca { done, stop }. */
 export function write(body, after, onStep) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return { done: Promise.resolve(after), stop() {} };
   const blocks = [...body.querySelectorAll('p, li, h3, pre')];
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   const parts = [];
   while (walker.nextNode()) parts.push({ node: walker.currentNode, text: walker.currentNode.data });
-  const letters = parts.reduce((n, p) => n + p.text.length, 0);
-  const pace = Math.min(40, 25000 / letters); // ms na literę; długa odpowiedź pisze się najwyżej ok. 30 s
+  const total = parts.reduce((n, p) => n + p.text.length, 0);
+  const pace = Math.min(15, 12000 / total); // co tyle ms zaczyna się kolejna litera; długa odpowiedź trwa najwyżej ok. 12 s
   for (const p of parts) p.node.data = '';
   for (const b of blocks) b.hidden = true;
 
   let stopped = false, wake = null;
-  const wait = ms => (stopped ? null : new Promise(r => { wake = r; setTimeout(r, ms); }));
-  const done = (async () => {
+  const frame = () => new Promise(r => { wake = r; requestAnimationFrame(r); });
+  const show = node => { for (let b = node.parentElement; b && b !== body; b = b.parentElement) b.hidden = false; };
+
+  async function run() {
     await after;
+    // Plan: które słowo kiedy się zaczyna
+    const plan = [];
+    let at = 0;
     for (const { node, text } of parts) {
-      for (let b = node.parentElement; b && b !== body; b = b.parentElement) b.hidden = false;
-      for (const word of text.match(/\s+|\S+/g) ?? []) {
-        if (stopped) break;
-        const span = document.createElement('span');
-        span.textContent = word;
-        if (!word.trim()) { span.className = 'space'; node.before(span); await wait(pace); continue; }
-        const ms = word.length * pace * (.85 + Math.random() * .3);
-        span.className = 'word';
-        span.style.animationDuration = `${ms}ms`;
-        node.before(span);
-        onStep();
-        await wait(ms + (/[.!?:]$/.test(word) ? pace * 7 : /,$/.test(word) ? pace * 3 : 0));
+      const style = getComputedStyle(node.parentElement);
+      const look = { font: `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, color: style.color, baseline: null };
+      await document.fonts.load(look.font, text).catch(() => {});
+      for (const chunk of text.match(/\s+|\S{1,14}/g) ?? []) {
+        const chars = chunk.trim() ? letters(chunk) : null;
+        plan.push({ node, chunk, chars, look, at });
+        at += (chars ? chars.length : 1) * pace;
       }
     }
-    await wait(120);
-    for (const span of body.querySelectorAll('.word, .space')) span.remove();
+    // Przygotowanie liter z góry, po trochu, żeby nic nie przycięło
+    let since = performance.now();
+    for (const { chars, look } of plan) for (const ch of chars ?? []) {
+      if (stopped) return;
+      glyph(look.font, look.color, ch);
+      if (performance.now() - since > 9) { await frame(); since = performance.now(); }
+    }
+    const start = performance.now();
+    let next = 0, active = [];
+    while (!stopped && (next < plan.length || active.length)) {
+      const t = performance.now() - start;
+      let added = false;
+      for (; next < plan.length && plan[next].at <= t; next++) {
+        const { node, chunk, chars, look, at: begin } = plan[next];
+        show(node);
+        const span = document.createElement('span');
+        span.className = chars ? 'inked' : 'space';
+        span.textContent = chunk;
+        node.before(span);
+        added = true;
+        if (!chars) continue;
+        if (look.baseline === null) {
+          const probe = document.createElement('b');
+          probe.className = 'probe';
+          span.append(probe);
+          look.baseline = probe.getBoundingClientRect().bottom - span.getBoundingClientRect().top;
+          probe.remove();
+        }
+        active.push({ span, begin, draw: wordInk(span, chars, look.font, look.color, pace, look.baseline) });
+      }
+      if (added) onStep();
+      active = active.filter(({ span, begin, draw }) => {
+        if (!draw(t - begin)) return true;
+        span.querySelector('canvas').remove();
+        span.classList.add('dry');
+        return false;
+      });
+      await frame();
+    }
+  }
+  const done = run().catch(console.error).then(() => {
+    for (const span of body.querySelectorAll('.inked, .space')) span.remove();
     for (const { node, text } of parts) node.data = text;
     for (const b of blocks) b.hidden = false;
-  })();
+  });
   return { done, stop() { stopped = true; wake?.(); } };
 }

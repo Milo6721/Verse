@@ -54,7 +54,7 @@ function message(m) {
  * onData(id, { count, last, typing }): po każdym udanym pobraniu.
  */
 export function thread(box, endpoint, { seen, onData, onError }) {
-  let id = null, count = 0, last = null, busy = false, again = false, visit = 0, job = null;
+  let id = null, count = 0, last = null, busy = false, again = false, visit = 0, job = null, soon = false;
   const nearEnd = () => box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   const toEnd = () => { box.scrollTop = box.scrollHeight; };
   const list = make('div', 'sheet');
@@ -90,6 +90,7 @@ export function thread(box, endpoint, { seen, onData, onError }) {
           last = messages.at(-1);
           if (stick) requestAnimationFrame(toEnd);
         }
+        soon = Boolean(typing);
         onData?.(asked, { count, last, typing, tail });
         onError(null);
       }
@@ -97,7 +98,9 @@ export function thread(box, endpoint, { seen, onData, onError }) {
     busy = false;
     if (again) { again = false; await poll(); }
   }
-  setInterval(() => { if (!document.hidden) poll(); }, 3000);
+  // Zwykle co 3 s, a gdy admin pisze, co sekundę, żeby odpowiedź doszła od razu
+  let beat = 0;
+  setInterval(() => { if (!document.hidden && (soon || ++beat % 3 === 0)) poll(); }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   return {
     poll,
