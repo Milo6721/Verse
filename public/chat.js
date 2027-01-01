@@ -28,7 +28,7 @@ function changingWord(asked) {
     if (!p.isConnected) return clearInterval(timer);
     step++;
     show();
-  }, 3300);
+  }, 3000);
   return p;
 }
 

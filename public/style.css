@@ -106,9 +106,9 @@ main.empty { overflow-y: auto; }
 .mark .ring { fill: none; stroke: #f5090f; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 84 16; }
 .mark .gap { stroke: var(--bg); stroke-width: 5; }
 .mark .v { fill: #f5090f; stroke: #f5090f; stroke-width: 1; }
-/* Kółko kręci się, gdy pytanie czeka (raz na dwa kroki kropek) i gdy pisze się odpowiedź */
-.tail .ring { animation: spin 2.200s linear infinite; }
-.writing .ring { animation: spin 1.570s linear infinite; }
+/* Kółko kręci się, gdy pytanie czeka (dwa obroty na jedną pętlę kropek) i gdy pisze się odpowiedź */
+.tail .ring { animation: spin 2s linear infinite; }
+.writing .ring { animation: spin 1.430s linear infinite; }
 /* Ruch kropek: dots.js */
 .dots { position: relative; flex: none; width: 33px; height: 7px; margin: 15px 2px 0 0; }
 .dots i { position: absolute; left: 0; top: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); opacity: .68; will-change: transform; }

@@ -1,34 +1,40 @@
-// Trzy kropki zaplatające warkocz. Dwie sąsiednie okrążają się o pół obrotu, chwilę odpoczywają,
-// potem to samo robi druga para. Każda kropka idzie tą samą drogą, przesuniętą o 1/3 cyklu.
-const STEP = 1100; // ms na jedno przełożenie razem z odpoczynkiem; kółko logo kręci się raz na dwa takie kroki
-const MOVE = .7;   // jaka część kroku to ruch, reszta to odpoczynek
-const GAP = 13;    // odstęp kropek w px
-// [skąd, dokąd, strona]: 1 = dołem, z przodu; -1 = górą, z tyłu; 0 = stoi
-const PATH = [[0, 1, 1], [1, 2, -1], [2, 2, 0], [2, 1, 1], [1, 0, -1], [0, 0, 0]];
-const SAMPLES = 16;
+// Trzy kropki zaplatające warkocz jednym ciągłym ruchem, bez przystanków.
+// Każda płynie po tej samej gładkiej pętli, przesunięta o 1/3: od brzegu do środka dołem, ze środka na drugi brzeg górą.
+const CYCLE = 4000; // ms na pełną pętlę; w tym czasie kółko logo obraca się dwa razy
+const WIDTH = 13;   // px od środka do brzegu
+const HEIGHT = 6.5;   // px w górę i w dół
+const SAMPLES = 96;
 
-const frame = (offset, x, side) => ({
-  offset,
-  transform: `translate(${x.toFixed(2)}px, ${(side * 5.5).toFixed(2)}px) scale(${(1 + side * .14).toFixed(3)})`,
-  opacity: (.68 + side * .22).toFixed(3),
+const place = t => [WIDTH - WIDTH * Math.cos(t), HEIGHT * Math.sin(2 * t)];
+// Punkty pętli w równych odstępach drogi, żeby kropka cały czas płynęła z tą samą prędkością.
+function evenly() {
+  const fine = 4000, length = [0];
+  for (let i = 1; i <= fine; i++) {
+    const [x, y] = place(i / fine * 2 * Math.PI), [px, py] = place((i - 1) / fine * 2 * Math.PI);
+    length.push(length[i - 1] + Math.hypot(x - px, y - py));
+  }
+  let i = 0;
+  return Array.from({ length: SAMPLES + 1 }, (_, k) => {
+    while (i < fine && length[i] < length[fine] * k / SAMPLES) i++;
+    return i / fine * 2 * Math.PI;
+  });
+}
+const frames = evenly().map(t => {
+  const [x, y] = place(t), depth = Math.sin(2 * t); // 1 = dołem, z przodu; -1 = górą, z tyłu
+  return {
+    transform: `translate(${x.toFixed(3)}px, ${y.toFixed(3)}px) scale(${(1 + depth * .14).toFixed(4)})`,
+    opacity: (.7 + depth * .2).toFixed(4),
+  };
 });
-const frames = PATH.flatMap(([from, to, side], i) =>
-  Array.from({ length: SAMPLES + 1 }, (_, k) => {
-    const t = k / SAMPLES;
-    const turn = Math.PI * (1 - Math.cos(Math.PI * t)) / 2; // łagodny start i łagodne zatrzymanie
-    const x = GAP * ((from + to) / 2 - (to - from) / 2 * Math.cos(turn));
-    return frame((i + t * MOVE) / PATH.length, x, side * Math.sin(turn));
-  }));
-frames.push(frame(1, 0, 0));
 
 export function makeDots() {
   const box = document.createElement('span');
   box.className = 'dots';
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  for (const [place, shift] of [[0, 0], [1, 4], [2, 2]]) {
+  for (let i = 0; i < 3; i++) {
     const dot = document.createElement('i');
-    dot.style.transform = `translateX(${place * GAP}px)`;
-    if (!still) dot.animate(frames, { duration: STEP * 6, iterations: Infinity, delay: -STEP * shift });
+    dot.style.transform = `translateX(${i * WIDTH}px)`;
+    if (!still) dot.animate(frames, { duration: CYCLE, iterations: Infinity, delay: -CYCLE * i / 3 });
     box.append(dot);
   }
   return box;
