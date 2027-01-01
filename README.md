@@ -14,6 +14,6 @@
 
 ## Co zmienić
 - Logo: podmień `public/logo.png`
-- Nazwa: `public/config.js`
+- Nazwa: `public/config.js` oraz `<title>` w `public/index.html` i `public/admin.html`
 - Kolory: początek `public/style.css`
 - Czcionka: `font:` przy `body` w `public/style.css` (Bradley Hand, a gdy urządzenie jej nie ma: Kalam z `public/fonts`)

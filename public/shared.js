@@ -4,7 +4,7 @@ import { MARK } from './mark.js';
 
 export const $ = s => document.querySelector(s);
 for (const el of document.querySelectorAll('[data-name]')) el.textContent = NAME;
-document.title = document.title.replace('{nazwa}', NAME);
+document.title = document.title.replace('Verse', NAME);
 
 export function make(tag, cls, text) {
   const e = document.createElement(tag);
