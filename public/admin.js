@@ -11,6 +11,7 @@ function show(loggedIn) {
 }
 const showError = e => {
   if (e?.status === 401) return show(false);
+  if (e?.status === 404 && chat.id) { select(null); refresh(); return; } // użytkownik usunął rozmowę
   $('#status').textContent = e ? e.message : '';
 };
 const chat = thread($('#messages'), '/api/admin', { onError: showError });
@@ -28,10 +29,14 @@ async function select(c) {
 }
 
 function draw() {
-  const waiting = conversations.filter(c => c.from === 'user');
+  const waiting = conversations.filter(c => c.from === 'user' && !c.banned);
   $('#n-waiting').textContent = waiting.length;
   $('#n-all').textContent = conversations.length;
   document.title = document.title.replace(/^(\(\d+\) )?/, waiting.length ? `(${waiting.length}) ` : '');
+  const current = conversations.find(c => c.id === chat.id);
+  $('#ban').hidden = !current;
+  $('#ban').textContent = current?.banned ? 'Unban this chat' : 'Ban this chat';
+  $('#panel').classList.toggle('is-banned', Boolean(current?.banned));
   const q = $('#search').value.trim().toLowerCase();
   const rows = (filter === 'waiting' ? waiting : conversations).filter(c => `${c.title} ${c.last}`.toLowerCase().includes(q));
   const focused = document.activeElement?.dataset?.id;
@@ -41,7 +46,7 @@ function draw() {
     b.dataset.id = c.id;
     if (c.id === chat.id) b.setAttribute('aria-current', 'true');
     b.append(make('span', 'row-title', c.title), make('time', '', when(c.at)),
-      make('span', 'row-last', c.from === 'admin' ? `Ty: ${c.last.replace(/\*\*|`/g, '')}` : c.unread ? `Nowe wiadomości: ${c.unread}` : 'Czeka na odpowiedź'));
+      make('span', 'row-last', c.banned ? 'Zbanowany' : c.from === 'admin' ? `Ty: ${c.last.replace(/\*\*|`/g, '')}` : c.unread ? `Nowe wiadomości: ${c.unread}` : 'Czeka na odpowiedź'));
     b.onclick = () => select(c);
     return b;
   }));
@@ -72,6 +77,11 @@ $('#logout').onclick = async () => {
   try { await api('/api/admin', { action: 'logout' }); show(false); } catch (e) { showError(e); }
 };
 $('#back').onclick = () => select(null);
+$('#ban').onclick = async () => {
+  const c = conversations.find(c => c.id === chat.id);
+  if (!c || (!c.banned && !confirm('Zbanować ten czat? Użytkownik zobaczy, że został zbanowany, i będzie musiał zacząć nowy.'))) return;
+  try { await api('/api/admin', { action: 'ban', id: c.id, banned: !c.banned }); await refresh(); } catch (e) { showError(e); }
+};
 $('#search').oninput = draw;
 for (const b of document.querySelectorAll('[data-filter]')) b.onclick = () => {
   filter = b.dataset.filter;

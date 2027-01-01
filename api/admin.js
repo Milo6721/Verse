@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { redis } from '../lib/store.js';
-import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, readBody, requireConversation } from '../lib/common.js';
+import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, findConversation } from '../lib/common.js';
 
 const SESSION = 12 * 3600;
 const sha = s => createHash('sha256').update(s).digest();
@@ -32,7 +32,7 @@ export const GET = handle(async request => {
   await requireAdmin(request);
   const q = new URL(request.url).searchParams;
   if (q.has('id')) {
-    const id = await requireConversation(q.get('id'));
+    const { id } = await findConversation(q.get('id'));
     const result = await messagesAfter(id, q.get('after'));
     if (result.messages.length) await redis(['HSET', `conv:${id}`, 'unread', 0]);
     return json(result);
@@ -42,7 +42,7 @@ export const GET = handle(async request => {
   const conversations = rows.flatMap((flat, i) => {
     const h = {};
     for (let j = 0; j < (flat?.length ?? 0); j += 2) h[flat[j]] = flat[j + 1];
-    return h.at ? [{ id: ids[i], title: String(h.title), last: String(h.last), from: h.from, at: Number(h.at), unread: Number(h.unread) }] : [];
+    return h.at ? [{ id: ids[i], title: String(h.title), last: String(h.last), from: h.from, at: Number(h.at), unread: Number(h.unread), banned: String(h.banned) === '1' }] : [];
   });
   return json({ conversations });
 });
@@ -57,13 +57,18 @@ export const POST = handle(async request => {
   }
   if (body.action === 'reply') {
     const text = cleanText(body.text, 6000);
-    const id = await requireConversation(body.id);
+    const id = await openConversation(body.id);
     await addMessage(id, 'admin', text);
     await redis(['DEL', `typing:${id}`]);
     return json({ ok: true });
   }
   if (body.action === 'typing') {
-    await redis(['SET', `typing:${await requireConversation(body.id)}`, '1', 'EX', 8]);
+    await redis(['SET', `typing:${await openConversation(body.id)}`, '1', 'EX', 8]);
+    return json({ ok: true });
+  }
+  if (body.action === 'ban') {
+    const { id } = await findConversation(body.id);
+    await redis(['HSET', `conv:${id}`, 'banned', body.banned ? 1 : 0, 'unread', 0], ['DEL', `typing:${id}`]);
     return json({ ok: true });
   }
   throw new HttpError(400, 'Nieznana akcja.');

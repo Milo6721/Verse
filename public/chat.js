@@ -1,6 +1,7 @@
 import { $, api, composer, isToday, make, thread } from './shared.js';
 import { MARK } from './mark.js';
 import { makeDots } from './dots.js';
+import { render, write } from './write.js';
 
 const KEY = 'rozmowy';
 let saved = [];
@@ -32,14 +33,29 @@ function changingWord(asked) {
   return p;
 }
 
+let banInk = null;
+function showBan(banned) {
+  const box = $('#banned');
+  if (box.hidden === !banned) return;
+  box.hidden = !banned;
+  for (const e of [$('main'), $('#side')]) e.inert = banned;
+  banInk?.stop();
+  $('#banned-title').replaceChildren();
+  if (!banned) return;
+  $('#banned-title').append(render('Ten czat został zbanowany'));
+  banInk = write($('#banned-title'), new Promise(done => setTimeout(done, 650)), () => {});
+  $('#banned-new').focus();
+}
+
 let tailState = '';
 const chat = thread($('#messages'), '/api/chat', {
   seen: id => entry(id)?.seen ?? 0,
   onError: showError,
-  onData(id, { count, last, typing, tail }) {
+  onData(id, { count, last, typing, banned, tail }) {
+    showBan(banned);
     const c = entry(id);
     if (c && c.seen !== count) { c.seen = count; c.at = last?.at ?? c.at; store(); }
-    const state = last?.from !== 'user' ? '' : typing ? 'typing' : 'waiting';
+    const state = banned || last?.from !== 'user' ? '' : typing ? 'typing' : 'waiting';
     if (state === tailState && (tail.firstChild || !state)) return;
     tailState = state;
     if (!state) return tail.replaceChildren();
@@ -79,9 +95,13 @@ function draw() {
       b.onclick = () => open(c.id);
       const x = make('button', 'remove', '×');
       x.type = 'button';
-      x.setAttribute('aria-label', `Usuń z listy: ${c.title}`);
-      x.onclick = () => {
-        if (!confirm('Usunąć tę rozmowę z listy? Nie da się do niej wrócić.')) return;
+      x.setAttribute('aria-label', `Usuń rozmowę: ${c.title}`);
+      x.onclick = async () => {
+        if (!confirm('Usunąć tę rozmowę? Nie da się jej odzyskać.')) return;
+        x.disabled = true;
+        try { await api('/api/chat', { action: 'delete', id: c.id }); } catch (e) {
+          if (e.status !== 404) { x.disabled = false; return showError(e); } // 404: już jej nie ma
+        }
         saved = saved.filter(s => s !== c);
         store();
         if (chat.id === c.id) open(null); else draw();
@@ -95,6 +115,7 @@ function draw() {
 }
 
 function open(id) {
+  showBan(false);
   showError(null);
   showExamples(null);
   chat.open(id);
@@ -105,7 +126,7 @@ function open(id) {
 
 const box = composer($('#form'), async text => {
   const current = chat.id;
-  const { id } = await api('/api/chat', { id: current || undefined, text });
+  const { id } = await api('/api/chat', { id: current || undefined, text }).catch(e => { if (e.status === 403) chat.poll(); throw e; });
   if (current) return chat.id === current ? chat.poll() : undefined;
   saved.unshift({ id, title: text.slice(0, 80), at: Date.now(), seen: 0 });
   store();
@@ -132,7 +153,7 @@ function showExamples(topic) {
   }));
 }
 for (const t of topics) t.onclick = () => showExamples(t.getAttribute('aria-expanded') === 'true' ? null : t.dataset.topic);
-$('#new').onclick = () => open(null);
+$('#new').onclick = $('#banned-new').onclick = () => open(null);
 $('#search').oninput = draw;
 $('#menu').onclick = () => toggleMenu(!menuIsOpen());
 $('#shade').onclick = () => toggleMenu(false);

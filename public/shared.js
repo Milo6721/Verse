@@ -51,7 +51,7 @@ function message(m) {
 /**
  * Rozmowa na ekranie; dociąga nowe wiadomości co kilka sekund.
  * seen(id): ile wiadomości już widziano (nowsze odpowiedzi piszą się na żywo).
- * onData(id, { count, last, typing }): po każdym udanym pobraniu.
+ * onData(id, { count, last, typing, banned }): po każdym udanym pobraniu.
  */
 export function thread(box, endpoint, { seen, onData, onError }) {
   let id = null, count = 0, last = null, busy = false, again = false, visit = 0, job = null, soon = false;
@@ -69,7 +69,7 @@ export function thread(box, endpoint, { seen, onData, onError }) {
     busy = true;
     const mine = visit, asked = id;
     try {
-      const { from, messages, typing } = await api(`${endpoint}?id=${asked}&after=${count}`);
+      const { from, messages, typing, banned } = await api(`${endpoint}?id=${asked}&after=${count}`);
       if (mine === visit) {
         if (from === count && messages.length) {
           const stick = count === 0 || nearEnd() || messages.at(-1).from === 'user';
@@ -91,7 +91,7 @@ export function thread(box, endpoint, { seen, onData, onError }) {
           if (stick) requestAnimationFrame(toEnd);
         }
         soon = Boolean(typing);
-        onData?.(asked, { count, last, typing, tail });
+        onData?.(asked, { count, last, typing, banned, tail });
         onError(null);
       }
     } catch (e) { if (mine === visit) onError(e); }
