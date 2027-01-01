@@ -1,3 +1,5 @@
+import { still } from './motion.js';
+
 // Trzy kropki zaplatające warkocz jednym ciągłym ruchem, bez przystanków.
 // Każda płynie po tej samej gładkiej pętli, przesunięta o 1/3: od brzegu do środka dołem, ze środka na drugi brzeg górą.
 const CYCLE = 2400; // ms na pełną pętlę; w tym czasie kółko logo obraca się dwa razy
@@ -30,12 +32,22 @@ const frames = evenly().map(t => {
 export function makeDots() {
   const box = document.createElement('span');
   box.className = 'dots';
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   for (let i = 0; i < 3; i++) {
     const dot = document.createElement('i');
     dot.style.transform = `translateX(${i * WIDTH}px)`;
-    if (!still) dot.animate(frames, { duration: CYCLE, iterations: Infinity, delay: -CYCLE * i / 3 });
+    if (!still()) dot.animate(frames, { duration: CYCLE, iterations: Infinity, delay: -CYCLE * i / 3 });
     box.append(dot);
   }
   return box;
+}
+
+/** Kropki zbiegają się w jeden punkt i znikają: tam pióro zaczyna pisać. */
+export function gather(box) {
+  if (still()) return Promise.resolve();
+  return Promise.all(Array.from(box.children, (dot, i) => {
+    const { transform, opacity } = getComputedStyle(dot);
+    for (const a of dot.getAnimations()) a.cancel();
+    return dot.animate([{ transform, opacity }, { transform: 'translate(0px, 0px) scale(.5)', opacity: .9, offset: .75 }, { transform: 'translate(0px, 0px) scale(0)', opacity: 0 }],
+      { duration: 300 + i * 30, easing: 'cubic-bezier(.5, 0, .3, 1)', fill: 'forwards' }).finished.catch(() => {});
+  }));
 }

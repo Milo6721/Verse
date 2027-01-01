@@ -2,10 +2,11 @@ import { NAME } from './config.js';
 import { render, write } from './write.js';
 import { MARK } from './mark.js';
 import { attachments, dropPicture, pictures } from './images.js';
+import { move, still } from './motion.js';
 
 export const $ = s => document.querySelector(s);
 for (const el of document.querySelectorAll('[data-name]')) el.textContent = NAME;
-document.title = document.title.replace('Verse', NAME);
+document.title = document.title.replace('Vena', NAME);
 
 export function make(tag, cls, text) {
   const e = document.createElement(tag);
@@ -57,17 +58,76 @@ function message(m, onUndo) {
  * Rozmowa na ekranie; dociąga nowe wiadomości co kilka sekund.
  * seen(id): ile wiadomości już widziano (nowsze odpowiedzi piszą się na żywo).
  * onUndo(obraz, przycisk): w panelu, cofnięcie wysłanego obrazu.
- * onData(id, { count, last, typing, banned }): po każdym udanym pobraniu.
+ * onAnswer(el): odpowiedź zaczyna się pisać; zwraca kręcące się logo ze stop().
+ * onData(id, { count, last, pending, typing, banned }): po każdym udanym pobraniu.
  */
-export function thread(box, endpoint, { seen, onData, onUndo, onError }) {
-  let id = null, count = 0, shown = [], busy = false, again = false, visit = 0, job = null, soon = false;
-  const nearEnd = () => box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+export function thread(box, endpoint, { seen, onData, onUndo, onAnswer, onError }) {
+  let id = null, count = 0, shown = [], drafts = [], busy = false, again = false, visit = 0, job = null, soon = false;
+  const left = () => box.scrollHeight - box.scrollTop - box.clientHeight;
+  const nearEnd = () => left() < 120;
   const toEnd = () => { box.scrollTop = box.scrollHeight; };
   const list = make('div', 'sheet');
   const tail = make('div', 'sheet tail');
   const live = make('div', 'sr');
   live.setAttribute('aria-live', 'polite');
   box.append(list, tail, live);
+
+  // Płynne podążanie za końcem rozmowy. Przewinięcie w górę je przerywa, a powrót na dół wznawia.
+  let chase = 0;
+  function follow() {
+    if (still()) return toEnd();
+    cancelAnimationFrame(chase);
+    let last = performance.now();
+    const step = now => {
+      const way = left(), dt = Math.min(50, now - last);
+      last = now;
+      if (way > 1) box.scrollTop += Math.ceil(way * (1 - Math.exp(-dt / 110)));
+      chase = way > 1 || job ? requestAnimationFrame(step) : 0;
+    };
+    chase = requestAnimationFrame(step);
+  }
+  const letGo = () => { cancelAnimationFrame(chase); chase = 0; };
+  box.addEventListener('wheel', e => { if (e.deltaY < 0) letGo(); }, { passive: true });
+  box.addEventListener('touchstart', letGo, { passive: true });
+  box.addEventListener('keydown', e => { if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) letGo(); });
+
+  const down = make('button', 'to-end');
+  down.type = 'button';
+  down.hidden = true;
+  down.setAttribute('aria-label', 'Na dół rozmowy');
+  down.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v11.500M5 10.500l5 5 5-5"/></svg>';
+  down.onclick = follow;
+  box.nextElementSibling.prepend(down);
+  const checkEnd = () => {
+    down.hidden = !id || Boolean(chase) || nearEnd();
+    if (job && !chase && left() < 3) follow();
+  };
+  box.addEventListener('scroll', checkEnd, { passive: true });
+
+  /** Odpowiedź, która pisze się na żywo. Kilka naraz ustawia się w kolejce. */
+  function writeLive(el, text) {
+    const previous = job;
+    el.classList.add('writing');
+    el.hidden = Boolean(previous);
+    let logo = null;
+    const start = (previous?.done ?? Promise.resolve()).then(() => {
+      if (!el.isConnected) return;
+      el.hidden = false;
+      live.textContent = text;
+      logo = onAnswer?.(el);
+      if (!chase && nearEnd()) follow();
+      return new Promise(r => setTimeout(r, still() ? 0 : 170)); // kropki zbiegają się w miejsce, gdzie ruszy pióro
+    });
+    const mine = write(el.querySelector('.body'), start, () => {});
+    const me = { stop() { previous?.stop(); mine.stop(); } };
+    me.done = mine.done.then(() => {
+      el.classList.remove('writing'); // teraz pokazują się też obrazy
+      logo?.stop();
+      if (job === me) job = null;
+      if (chase) follow();
+    });
+    job = me;
+  }
 
   async function poll() {
     if (!id) return;
@@ -78,28 +138,29 @@ export function thread(box, endpoint, { seen, onData, onUndo, onError }) {
       const { from, messages, typing, banned, gone = [] } = await api(`${endpoint}?id=${asked}&after=${count}`);
       if (mine === visit) {
         if (from === count && messages.length) {
-          const stick = count === 0 || nearEnd() || messages.at(-1).from === 'user';
+          const first = count === 0 && !drafts.length, stick = first || nearEnd();
           const known = seen ? seen(asked) : Infinity;
           messages.forEach((m, i) => {
             if (isEmpty(m)) return;
+            // Wysłana przed chwilą wiadomość już jest na ekranie: podmieniamy ją bez mrugnięcia
+            const draft = drafts.find(d => d.m.from === m.from && d.m.text === m.text);
+            if (draft) m.images?.forEach((p, k) => { p.src = draft.m.images?.[k]?.src; });
             const el = message(m, onUndo);
             shown.push({ m, el });
-            list.append(el);
-            if (m.from === 'admin' && count + i >= known) {
-              live.textContent = m.text || 'Obraz';
-              el.classList.add('writing');
-              const previous = job;
-              const mineJob = write(el.querySelector('.body'), previous?.done, () => { if (nearEnd()) toEnd(); });
-              job = { done: mineJob.done, stop() { previous?.stop(); mineJob.stop(); } };
-              mineJob.done.then(() => {
-                const stay = nearEnd();
-                el.classList.remove('writing'); // teraz pokazują się też obrazy
-                if (stay) toEnd();
-              });
-            }
+            if (draft) {
+              el.classList.add('sent');
+              draft.el.replaceWith(el);
+              drafts = drafts.filter(d => d !== draft);
+            } else if (drafts.length) drafts[0].el.before(el);
+            else list.append(el);
+            if (m.from === 'admin' && count + i >= known) writeLive(el, m.text || 'Obraz');
           });
           count += messages.length;
-          if (stick) requestAnimationFrame(toEnd);
+          if (first) {
+            toEnd();
+            requestAnimationFrame(toEnd);
+            move(list, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+          } else if (stick) follow();
         }
         for (const image of gone) {
           const i = shown.findIndex(({ m }) => m.images?.some(p => p.id === image));
@@ -109,9 +170,9 @@ export function thread(box, endpoint, { seen, onData, onUndo, onError }) {
           dropPicture(image);
           if (isEmpty(m)) { el.remove(); shown.splice(i, 1); }
         }
-        const last = shown.at(-1)?.m ?? null;
         soon = Boolean(typing);
-        onData?.(asked, { count, last, typing, banned, tail });
+        requestAnimationFrame(checkEnd);
+        onData?.(asked, { count, last: shown.at(-1)?.m ?? null, pending: drafts.length > 0, typing, banned });
         onError(null);
       }
     } catch (e) { if (mine === visit) onError(e); }
@@ -123,14 +184,26 @@ export function thread(box, endpoint, { seen, onData, onUndo, onError }) {
   setInterval(() => { if (!document.hidden && (soon || ++beat % 3 === 0)) poll(); }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   return {
-    poll,
+    poll, tail, follow,
     get id() { return id; },
+    get visit() { return visit; },
     open(next) {
       job?.stop(); job = null;
-      visit++; id = next; count = 0; shown = [];
-      list.replaceChildren(); tail.replaceChildren();
+      letGo();
+      visit++; id = next; count = 0; shown = []; drafts = [];
+      list.replaceChildren(); down.hidden = true;
       return poll();
     },
+    /** Pokazuje wiadomość od razu, zanim serwer ją potwierdzi. Zwraca funkcję, która ją zdejmuje. */
+    preview(m) {
+      const draft = { m, el: message({ at: Date.now(), ...m }) };
+      drafts.push(draft);
+      list.append(draft.el);
+      follow();
+      return () => { drafts = drafts.filter(d => d !== draft); draft.el.remove(); };
+    },
+    /** Rozmowa zaczęta przez preview() dostała swój numer. */
+    adopt(next) { id = next; return poll(); },
   };
 }
 
@@ -156,15 +229,26 @@ export function composer(form, send, onError) {
     await shots.ready(); // obraz może się jeszcze zmniejszać
     const text = input.value.trim(), images = shots.items;
     if (mine === shots.version && (text || images.length)) {
+      input.value = '';
+      shots.remove(images);
+      input.focus();
+      onError(null);
+      // Strzałka odlatuje w górę i wraca od dołu
+      move(button.firstElementChild, [
+        { transform: 'none', opacity: 1, easing: 'cubic-bezier(.5, 0, .9, .5)' }, { transform: 'translateY(-18px)', opacity: 0, offset: .4 },
+        { transform: 'translateY(16px)', opacity: 0, offset: .41, easing: 'cubic-bezier(.2, .7, .2, 1)' }, { transform: 'none', opacity: 1 },
+      ], { duration: 460, easing: 'linear' });
       try {
-        await send(text, images.length ? images.map(({ data, w, h }) => ({ data, w, h })) : undefined);
-        input.value = '';
-        shots.remove(images);
-        onError(null);
-      } catch (err) { onError(err); }
+        await send(text, images.length ? images.map(({ data, w, h }) => ({ data, w, h })) : undefined, images.map(({ src, w, h }) => ({ src, w, h })));
+      } catch (err) {
+        if (mine === shots.version) { // nie wyszło: treść wraca do pola
+          input.value = [text, input.value].filter(Boolean).join('\n');
+          shots.put(images);
+        }
+        onError(err);
+      }
     }
     button.disabled = false;
-    input.focus();
   });
   return { clear() { input.value = ''; shots.clear(); }, set(text) { input.value = text; fit(); input.focus(); input.setSelectionRange(text.length, text.length); } };
 }

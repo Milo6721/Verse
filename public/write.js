@@ -1,4 +1,5 @@
-import { glyph, wordInk } from './pen.js';
+import { glyph, warm, wordInk } from './pen.js';
+import { still } from './motion.js';
 
 // Zamiana tekstu odpowiedzi na akapity, listy i kod oraz efekt pisania na żywo.
 // Wszystko powstaje przez textContent, więc treść nigdy nie jest traktowana jak HTML.
@@ -55,15 +56,27 @@ export function render(text) {
 
 const letters = word => (Intl.Segmenter ? Array.from(new Intl.Segmenter('pl').segment(word), x => x.segment) : [...word]);
 
-/** Pisze gotową treść odręcznie: kreska po kresce, kilka liter naraz. Zwraca { done, stop }. */
-export function write(body, after, onStep) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return { done: Promise.resolve(after), stop() {} };
+const fontOf = s => `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+
+/** Gdy ktoś czeka na odpowiedź, szykujemy litery, żeby pisanie ruszyło od razu. box: miejsce, w którym będzie odpowiedź. */
+export function prepare(box) {
+  if (still()) return;
+  const probe = Object.assign(document.createElement('article'), { className: 'answer', hidden: true, innerHTML: '<div class="body"></div>' });
+  box.append(probe);
+  const style = getComputedStyle(probe.firstChild);
+  warm(fontOf(style), style.color, 'aeiozntrswcykdpmujlłbgęhąóżśćfńź.,?!:-TNJKPSWZMCDABOGLRUIŻ0123456789');
+  probe.remove();
+}
+
+/** Pisze gotową treść odręcznie: kreska po kresce, kilka liter naraz. slow: ile ms na literę. Zwraca { done, stop }. */
+export function write(body, after, onStep, slow = 15) {
+  if (still()) return { done: Promise.resolve(after), stop() {} };
   const blocks = [...body.querySelectorAll('p, li, h3, pre')];
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   const parts = [];
   while (walker.nextNode()) parts.push({ node: walker.currentNode, text: walker.currentNode.data });
   const total = parts.reduce((n, p) => n + p.text.length, 0);
-  const pace = Math.min(15, 12000 / total); // co tyle ms zaczyna się kolejna litera; długa odpowiedź trwa najwyżej ok. 12 s
+  const pace = Math.min(slow, 12000 / total); // co tyle ms zaczyna się kolejna litera; długa odpowiedź trwa najwyżej ok. 12 s
   for (const p of parts) p.node.data = '';
   for (const b of blocks) b.hidden = true;
 
@@ -78,7 +91,7 @@ export function write(body, after, onStep) {
     let at = 0;
     for (const { node, text } of parts) {
       const style = getComputedStyle(node.parentElement);
-      const look = { font: `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, color: style.color, baseline: null };
+      const look = { font: fontOf(style), color: style.color, baseline: null };
       await document.fonts.load(look.font, text).catch(() => {});
       for (const chunk of text.match(/\s+|\S{1,14}/g) ?? []) {
         const chars = chunk.trim() ? letters(chunk) : null;

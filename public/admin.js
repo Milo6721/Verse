@@ -1,5 +1,7 @@
 import { $, api, composer, make, thread, when } from './shared.js';
 import { swipeRows } from './swipe.js';
+import { ask } from './ask.js';
+import { move, reorder } from './motion.js';
 
 const text = $('#text');
 let inside = false, filter = 'waiting', conversations = [], typedAt = 0;
@@ -18,9 +20,9 @@ const showError = e => {
 let undoing = Promise.resolve(); // po kolei, żeby dwa cofnięcia naraz się nie nadpisały
 const chat = thread($('#messages'), '/api/admin', {
   onError: showError,
-  onUndo(image, button) {
-    if (!confirm('Cofnąć ten obraz? Zniknie też u użytkownika.')) return;
+  async onUndo(image, button) {
     const id = chat.id;
+    if (!await ask('Cofnąć ten obraz? Zniknie też u użytkownika.', 'Cofnij')) return;
     button.disabled = true;
     undoing = undoing.then(() => api('/api/admin', { action: 'undo', id, image })).then(async () => {
       if (chat.id === id) await chat.poll();
@@ -66,7 +68,7 @@ function draw() {
   const rows = (filter === 'waiting' ? waiting : conversations).filter(c => `${c.title} ${c.last}`.toLowerCase().includes(q));
   const focused = document.activeElement?.closest('#list .swipe')?.dataset.chat;
   const part = document.activeElement?.matches('.trash') ? '.trash' : '.row';
-  $('#list').replaceChildren(...rows.map(c => {
+  const nodes = rows.map(c => {
     const b = make('button', c.unread ? 'row unread' : 'row');
     b.type = 'button';
     if (c.id === chat.id) b.setAttribute('aria-current', 'true');
@@ -81,10 +83,11 @@ function draw() {
     box.dataset.chat = c.id;
     box.append(b, trash);
     return box;
-  }));
+  });
   if (!rows.length) {
-    $('#list').append(make('p', 'hint', q ? 'Nic nie znaleziono.' : filter === 'waiting' ? 'Wszystko odpisane. Nowe pytania pojawią się tu same.' : 'Nie ma jeszcze pytań.'));
+    nodes.push(make('p', 'hint', q ? 'Nic nie znaleziono.' : filter === 'waiting' ? 'Wszystko odpisane. Nowe pytania pojawią się tu same.' : 'Nie ma jeszcze pytań.'));
   }
+  reorder($('#list'), () => $('#list').replaceChildren(...nodes));
   if (focused) $(`#list [data-chat="${focused}"] ${part}`)?.focus();
 }
 
@@ -103,7 +106,11 @@ $('#login form').addEventListener('submit', async e => {
     await api('/api/admin', { action: 'login', code: $('#code').value });
     $('#code').value = '';
     await refresh();
-  } catch (err) { $('#login-status').textContent = err.message; $('#code').select(); }
+  } catch (err) { 
+    $('#login-status').textContent = err.message;
+    $('#code').select();
+    move($('.code'), [0, -9, 8, -6, 4, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 380, easing: 'ease-out' });
+  }
 });
 $('#logout').onclick = async () => {
   try { await api('/api/admin', { action: 'logout' }); show(false); } catch (e) { showError(e); }
@@ -111,7 +118,7 @@ $('#logout').onclick = async () => {
 $('#back').onclick = () => select(null);
 $('#ban').onclick = async () => {
   const c = conversations.find(c => c.id === chat.id);
-  if (!c || (!c.banned && !confirm('Zbanować ten czat? Użytkownik zobaczy, że został zbanowany, i będzie musiał zacząć nowy.'))) return;
+  if (!c || (!c.banned && !await ask('Zbanować ten czat? Użytkownik zobaczy, że został zbanowany, i będzie musiał zacząć nowy.', 'Zbanuj'))) return;
   try { await api('/api/admin', { action: 'ban', id: c.id, banned: !c.banned }); await refresh(); } catch (e) { showError(e); }
 };
 $('#search').oninput = draw;
@@ -121,11 +128,12 @@ for (const b of document.querySelectorAll('[data-filter]')) b.onclick = () => {
   draw();
 };
 
-const box = composer($('#form'), async (value, images) => {
-  const id = chat.id;
-  await api('/api/admin', { action: 'reply', id, text: value, images });
+const box = composer($('#form'), async (value, images, previews) => {
+  const id = chat.id, mine = chat.visit;
+  const undo = chat.preview({ from: 'admin', text: value, images: previews });
   typedAt = 0;
-  await chat.poll();
+  try { await api('/api/admin', { action: 'reply', id, text: value, images }); } catch (e) { undo(); throw e; }
+  if (mine === chat.visit) await chat.poll();
   await refresh();
 }, showError);
 

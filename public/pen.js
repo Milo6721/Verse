@@ -3,6 +3,8 @@
 const FRAMES = 20; // tyle etapów rysowania ma jedna litera
 const SCALE = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
 const cache = new Map();
+const ROOM = 60e6; // najwyżej tyle bajtów obrazków liter naraz
+let used = 0;
 const around = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
 
 const sheet = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, w), height: Math.max(1, h) });
@@ -11,23 +13,24 @@ export function measure(font, text) { ruler.font = font; return ruler.measureTex
 
 /** Ścienianie do linii o grubości 1 piksela (metoda Zhanga i Suena). */
 function thin(ink, w, h) {
-  const px = Uint8Array.from(ink);
+  const px = Uint8Array.from(ink), n = new Uint8Array(8);
   const near = around.map(([dx, dy]) => dy * w + dx);
+  let live = [];
+  for (let y = 1; y < h - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) if (px[i]) live.push(i);
   for (let changed = true; changed;) {
     changed = false;
     for (const pass of [0, 1]) {
       const drop = [];
-      for (let y = 1; y < h - 1; y++) for (let i = y * w + 1; i < y * w + w - 1; i++) {
-        if (!px[i]) continue;
-        const n = near.map(d => px[i + d]);
+      for (const i of live) {
         let sum = 0, turns = 0;
+        for (let k = 0; k < 8; k++) n[k] = px[i + near[k]];
         for (let k = 0; k < 8; k++) { sum += n[k]; if (!n[k] && n[(k + 1) % 8]) turns++; }
         if (sum < 2 || sum > 6 || turns !== 1) continue;
         if (pass ? n[0] * n[2] * n[6] || n[0] * n[4] * n[6] : n[0] * n[2] * n[4] || n[2] * n[4] * n[6]) continue;
         drop.push(i);
       }
       for (const i of drop) px[i] = 0;
-      if (drop.length) changed = true;
+      if (drop.length) { changed = true; live = live.filter(i => px[i]); }
     }
   }
   return px;
@@ -135,16 +138,37 @@ export function glyph(font, color, char) {
     if (j >= 0 && j < time.length && time[j] < 0 && data[j * 4 + 3]) { time[j] = time[queue[k]]; queue.push(j); }
   }
 
-  const strip = sheet(w * FRAMES, h), out = strip.getContext('2d');
-  const soft = Math.max(3, length * .07);
-  for (let f = 0; f < FRAMES; f++) {
+  const strip = sheet(w * FRAMES, h), out = strip.getContext('2d'), painted = new Uint8Array(FRAMES);
+  const soft = Math.max(3, length * .07), size = w * h * FRAMES * 4;
+  /** Maluje etap f, jeśli jeszcze go nie ma. Dzięki temu praca rozkłada się na czas pisania. */
+  function stage(f) {
+    if (painted[f]) return;
+    painted[f] = 1;
     const reached = (f + 1) / FRAMES * (length + soft), part = new ImageData(new Uint8ClampedArray(data), w, h);
     for (let i = 0; i < time.length; i++) if (data[i * 4 + 3]) part.data[i * 4 + 3] = data[i * 4 + 3] * Math.min(1, Math.max(0, (reached - time[i]) / soft));
     out.putImageData(part, f * w, 0);
   }
-  const made = { strip, w, h, pad, base, ms: Math.min(420, 150 + length / SCALE * 5) };
+  const made = { strip, stage, size, w, h, pad, base, ms: Math.min(420, 150 + length / SCALE * 5) };
   cache.set(key, made);
+  used += size;
+  for (const [old, g] of cache) {
+    if (used <= ROOM || old === key) break;
+    cache.delete(old);
+    used -= g.size;
+  }
   return made;
+}
+
+const idle = window.requestIdleCallback ?? (f => setTimeout(f, 40));
+/** Przygotowuje litery na zapas, po jednej, w wolnych chwilach. */
+export function warm(font, color, chars) {
+  const queue = [...new Set(chars)];
+  const next = () => {
+    if (!queue.length) return;
+    glyph(font, color, queue.shift());
+    idle(next);
+  };
+  document.fonts.load(font, chars).catch(() => {}).then(() => idle(next));
 }
 
 /** Płótno nad jednym słowem. draw(t) rysuje stan po t ms i zwraca true, gdy słowo jest gotowe. */
@@ -161,9 +185,11 @@ export function wordInk(span, chars, font, color, pace, baseline) {
     c.clearRect(0, 0, canvas.width, canvas.height);
     let ready = true;
     letters.forEach(({ g, x }, i) => {
-      const f = Math.floor((t - i * pace) / g.ms * FRAMES);
+      const f = Math.min(FRAMES - 1, Math.floor((t - i * pace) / g.ms * FRAMES));
       if (f < FRAMES - 1) ready = false;
-      if (f >= 0) c.drawImage(g.strip, Math.min(f, FRAMES - 1) * g.w, 0, g.w, g.h, Math.round(x * SCALE) + pad - g.pad, base - g.base, g.w, g.h);
+      if (f < 0) return;
+      g.stage(f);
+      c.drawImage(g.strip, f * g.w, 0, g.w, g.h, Math.round(x * SCALE) + pad - g.pad, base - g.base, g.w, g.h);
     });
     return ready;
   };

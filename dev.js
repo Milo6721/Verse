@@ -7,7 +7,7 @@ import * as admin from './api/admin.js';
 import * as image from './api/image.js';
 
 const api = { '/api/chat': chat, '/api/admin': admin, '/api/image': image };
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const port = process.env.PORT || 3000;
 
 createServer(async (req, res) => {

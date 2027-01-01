@@ -99,6 +99,7 @@ export function attachments(form, onChange) {
     get items() { return items; },
     get version() { return version; },
     ready: () => queue,
+    put(back) { items = [...back, ...items].slice(0, MAX_COUNT); draw(); },
     remove(sent) { items = items.filter(i => !sent.includes(i)); draw(); },
     clear() { version++; items = []; draw(); },
   };
@@ -121,11 +122,10 @@ export function dropPicture(id) {
 export function pictures(images, onUndo) {
   const box = Object.assign(document.createElement('div'), { className: 'pics' });
   const size = images.length > 1 ? 180 : 320;
-  for (const { id, w, h } of images) {
+  for (const { id = '', w, h, src = `/api/image?id=${encodeURIComponent(id)}` } of images) {
     const b = button('pic', 'Powiększ obraz');
     b.style.width = `${Math.round(Math.max(64, Math.min(w, size, size * w / h)))}px`;
     b.style.aspectRatio = `${w} / ${h}`;
-    const src = `/api/image?id=${encodeURIComponent(id)}`;
     const frame = Object.assign(document.createElement('div'), { className: 'pic-box' });
     frame.dataset.image = id;
     const img = Object.assign(document.createElement('img'), { src, alt: '' });
@@ -138,7 +138,7 @@ export function pictures(images, onUndo) {
       viewer.showModal();
     };
     frame.append(b);
-    if (onUndo) {
+    if (onUndo && id) {
       const undo = button('undo', 'Cofnij obraz', 'Cofnij');
       undo.onclick = () => onUndo(id, undo);
       frame.append(undo);
