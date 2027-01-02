@@ -3,7 +3,8 @@ import { redis } from '../lib/store.js';
 import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, withdrawImage } from '../lib/common.js';
 import { cleanImages, saveImages } from '../lib/images.js';
 import { cleanBlocks } from '../lib/blocks.js';
-import { aiProblem } from '../lib/ai.js';
+import { aiDraft, aiProblem, aiToday } from '../lib/ai.js';
+import { stats } from '../lib/stats.js';
 
 const SESSION = 12 * 3600;
 const sha = s => createHash('sha256').update(s).digest();
@@ -34,6 +35,10 @@ async function login(request, code) {
 export const GET = handle(async request => {
   await requireAdmin(request);
   const q = new URL(request.url).searchParams;
+  if (q.has('stats')) {
+    const [all, today] = await Promise.all([stats([7, 30, 90].find(n => n === Number(q.get('stats'))) ?? 7), aiToday()]);
+    return json({ ...all, today });
+  }
   if (q.has('id')) {
     const { id, gone, rates } = await findConversation(q.get('id'));
     const result = await messagesAfter(id, q.get('after'));
@@ -66,6 +71,9 @@ export const POST = handle(async request => {
     await addMessage(id, 'admin', text, { images: await saveImages(images), blocks });
     await redis(['DEL', `typing:${id}`]);
     return json({ ok: true });
+  }
+  if (body.action === 'draft') { // szkic odpowiedzi od AI; hint: to, co admin już wpisał
+    return json(await aiDraft(await openConversation(body.id), cleanText(body.hint, 6000, true)));
   }
   if (body.action === 'typing') {
     // doing: co widzi czekający, np. "search" (lista w public/config.js). Zwykłe pisanie wygasa szybko, a pusty napis je zdejmuje.

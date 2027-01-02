@@ -29,6 +29,7 @@
     <aside>
       <div class="top">
         <div class="brand"><img src="/logo.png" alt="" width="30" height="30"><span data-name></span></div>
+        <button id="stats" class="icon" type="button" aria-label="Statystyki" title="Statystyki"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 15.500 7.800 10l3 2.700 5.700-7.200M12.700 5.300l3.900.1.2 3.900"/></svg></button>
         <button id="logout" class="icon" type="button" aria-label="Wyloguj" title="Wyloguj"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.500H6A2.500 2.500 0 0 0 3.500 6v8A2.500 2.500 0 0 0 6 16.500h2M8.500 10h8M13.500 6.700l3.200 3.300-3.200 3.300"/></svg></button>
       </div>
       <div class="tabs" role="group" aria-label="Filtr rozmów">
@@ -52,6 +53,7 @@
       <div id="messages" class="messages" role="region" aria-label="Wiadomości" tabindex="0"></div>
       <div class="dock">
         <p id="status" class="status" role="status"></p>
+        <div id="draft" role="group" aria-label="Szkic od AI" hidden></div>
         <form id="form" class="composer">
           <label class="sr" for="text">Twoja odpowiedź</label>
           <div class="field"><textarea id="text" rows="1" maxlength="6000" placeholder="Napisz odpowiedź"></textarea></div>

@@ -12,7 +12,7 @@ export function stopSpeaking() { now?.stop(); }
 /** Czyta tekst zdanie po zdaniu. onEnd: gdy skończy albo ktoś przerwie. */
 export function speak(text, onEnd) {
   stopSpeaking();
-  const clean = plain(text).replace(/https?:\/\/\S+/g, 'link'), lang = isEnglish(clean) ? 'en' : 'pl';
+  const clean = plain(text).replace(/https?:\/\/\S+/g, 'link').replace(/\((?:\?|!)\)|[✓✗→★♥☀]|💡|:[()]/gu, ''), lang = isEnglish(clean) ? 'en' : 'pl';
   const voice = synth.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
   const lines = (clean.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|\n+|$)/g) ?? []).map(s => s.trim()).filter(Boolean).map(s => {
     const u = new SpeechSynthesisUtterance(s);

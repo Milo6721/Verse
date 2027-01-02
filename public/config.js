@@ -4,6 +4,9 @@ export const NAME = 'Vena';
 // Od czego zaczyna nowa osoba: false to Actual intelligence, true to Artificial intelligence. Potem strona pamięta jej wybór.
 export const START_WITH_AI = false;
 
+// Po ilu minutach bez odpowiedzi w Actual intelligence strona zaproponuje przełączenie na Artificial intelligence. Sama nigdy nie przełącza.
+export const SUGGEST_AI_AFTER = 3;
+
 // Co widzi ktoś, kto czeka na odpowiedź, gdy admin wybierze to w menu „Aa”. Można dopisać własne (id: małe litery bez polskich znaków).
 export const DOING = [
   { id: 'search', text: 'Szukam w internecie' },

@@ -7,7 +7,8 @@ const letters = word => (Intl.Segmenter ? Array.from(new Intl.Segmenter('pl').se
 
 const fontOf = s => `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
 // Części, które pojawiają się dopiero, gdy pióro do nich dojdzie
-const PARTS = 'p, li, h3, blockquote, .snippet, pre, code, mark, tr, .bar-row, figcaption, .block-top, .plot';
+const PARTS = 'p, li, h3, blockquote, .snippet, pre, code, mark, .ringed, u, .sign, tr, .bar-row, figcaption, .block-top, .plot';
+const SIGN = 560; // tyle ms rysuje się znak pisakiem (style.css)
 
 /** Gdy ktoś czeka na odpowiedź, szykujemy litery, żeby pisanie ruszyło od razu. box: miejsce, w którym będzie odpowiedź. */
 export function prepare(box) {
@@ -32,12 +33,15 @@ export function write(body, after, onStep, slow = 15) {
   if (still()) return { done: Promise.resolve(after), stop() {} };
   const blocks = [...body.querySelectorAll(PARTS)];
   const tables = [...body.querySelectorAll('table')].map(steady);
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, n => (n.parentElement.closest('svg, button, .sr') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, n => {
+    if (n.nodeType === 1) return n.matches('svg, button, .sr') ? NodeFilter.FILTER_REJECT : n.matches('.sign') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    return NodeFilter.FILTER_ACCEPT;
+  });
   const parts = [];
-  while (walker.nextNode()) parts.push({ node: walker.currentNode, text: walker.currentNode.data });
+  while (walker.nextNode()) parts.push({ node: walker.currentNode, text: walker.currentNode.data ?? '' }); // znak pisakiem nie ma tekstu
   const total = parts.reduce((n, p) => n + p.text.length, 0);
   const pace = Math.min(slow, 12000 / total); // co tyle ms zaczyna się kolejna litera; długa odpowiedź trwa najwyżej ok. 12 s
-  for (const p of parts) p.node.data = '';
+  for (const p of parts) if (p.text) p.node.data = '';
   for (const b of blocks) b.hidden = true;
 
   let stopped = false, wake = null;
@@ -50,6 +54,7 @@ export function write(body, after, onStep, slow = 15) {
     const plan = [];
     let at = 0;
     for (const { node, text } of parts) {
+      if (node.nodeType === 1) { plan.push({ node, at }); at += 14 * pace; continue; }
       const style = getComputedStyle(node.parentElement);
       const look = { font: fontOf(style), color: style.color, thick: Number.parseFloat(style.webkitTextStrokeWidth) || 0, baseline: null };
       await document.fonts.load(look.font, text).catch(() => {});
@@ -74,11 +79,12 @@ export function write(body, after, onStep, slow = 15) {
       for (; next < plan.length && plan[next].at <= t; next++) {
         const { node, chunk, chars, look, at: begin } = plan[next];
         show(node);
+        added = true;
+        if (!chunk) { node.hidden = false; active.push({ begin, draw: t => t > SIGN, dry() {} }); continue; }
         const span = document.createElement('span');
         span.className = chars ? 'inked' : 'space';
         span.textContent = chunk;
         node.before(span);
-        added = true;
         if (!chars) continue;
         if (look.baseline === null) {
           const probe = document.createElement('b');
@@ -87,13 +93,12 @@ export function write(body, after, onStep, slow = 15) {
           look.baseline = probe.getBoundingClientRect().bottom - span.getBoundingClientRect().top;
           probe.remove();
         }
-        active.push({ span, begin, draw: wordInk(span, chars, look, pace) });
+        active.push({ begin, draw: wordInk(span, chars, look, pace), dry() { span.querySelector('canvas').remove(); span.classList.add('dry'); } });
       }
       if (added) onStep();
-      active = active.filter(({ span, begin, draw }) => {
+      active = active.filter(({ begin, draw, dry }) => {
         if (!draw(t - begin)) return true;
-        span.querySelector('canvas').remove();
-        span.classList.add('dry');
+        dry();
         return false;
       });
       await frame();
@@ -101,7 +106,7 @@ export function write(body, after, onStep, slow = 15) {
   }
   const done = run().catch(console.error).then(() => {
     for (const span of body.querySelectorAll('.inked, .space')) span.remove();
-    for (const { node, text } of parts) node.data = text;
+    for (const { node, text } of parts) if (text) node.data = text;
     for (const b of blocks) b.hidden = false;
     for (const free of tables) free();
   });

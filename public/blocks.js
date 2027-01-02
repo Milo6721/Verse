@@ -2,6 +2,7 @@
 import { ICONS, copyButton } from './icons.js';
 import { inline, plain, render } from './text.js';
 import { amount, drawChart } from './chart.js';
+import { drawing } from './drawing.js';
 
 export const BLOCKS = {
   ask: { name: 'Pytania', icon: 'ask', about: 'Pojawią się zamiast pola pisania' },
@@ -11,6 +12,7 @@ export const BLOCKS = {
   copy: { name: 'Do skopiowania', icon: 'copy' },
   sources: { name: 'Źródła', icon: 'sources' },
   think: { name: 'Tok myślenia', icon: 'think' },
+  draw: { name: 'Rysunek', icon: 'draw', onlyAi: true }, // admin rysuje sam, w menu „+”
 };
 
 const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', ...(text !== undefined && { textContent: text }) });
@@ -84,6 +86,7 @@ const DRAW = {
     }));
     return box;
   },
+  draw: drawing,
   copy({ title, text }) {
     const box = make('div');
     box.append(top(title || 'Tekst do skopiowania', () => text), make('p', '', text));
@@ -122,6 +125,7 @@ const AS_TEXT = {
   table: ({ title, rows }) => [title, tsv(rows)].filter(Boolean).join('\n'),
   chart: ({ title, unit, points }) => [title, ...points.map(([label, value]) => `${label}: ${amount(value, unit)}`)].filter(Boolean).join('\n'),
   choices: ({ items }) => items.map(i => `• ${i}`).join('\n'),
+  draw: ({ title }) => `[rysunek${title ? `: ${title}` : ''}]`,
   copy: ({ title, text }) => [title, text].filter(Boolean).join('\n\n'),
   sources: ({ items }) => ['Źródła:', ...items.map(({ url, title }) => (title ? `${title}: ${url}` : url))].join('\n'),
 };

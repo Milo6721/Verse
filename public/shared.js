@@ -82,7 +82,7 @@ function message(m, onUndo) {
  * onAnswer(el): odpowiedź zaczyna się pisać; zwraca kręcące się logo ze stop(). onWritten(): skończyła się pisać.
  * waits(): czy ktoś czeka na odpowiedź; wtedy zaglądamy do serwera także w ukrytej karcie, tylko rzadziej.
  * hurry(): odpowiedź przyjdzie lada chwila, więc zaglądamy co sekundę.
- * onData(id, { count, last, pending, typing, banned }): po każdym udanym pobraniu.
+ * onData(id, { count, last, pending, typing, banned, now, canAsk }): po każdym udanym pobraniu.
  */
 export function thread(box, endpoint, { seen, waits, hurry, decorate, onData, onUndo, onRate, onAnswer, onWritten, onError }) {
   let id = null, count = 0, shown = [], drafts = [], busy = false, again = false, visit = 0, job = null, soon = false, failed = false;
@@ -157,6 +157,7 @@ export function thread(box, endpoint, { seen, waits, hurry, decorate, onData, on
         const thinks = part.matches('.think');
         part.hidden = false;
         if (stopped || shownWhole(part)) continue;
+        if (part.ink) { ink = part.ink(); await ink.done; continue; } // rysunek powstaje kreska po kresce
         if (thinks) openThink(part, true);
         ink = write(part, null, () => {}, thinks ? pace * .7 : pace);
         await ink.done;
@@ -194,7 +195,7 @@ export function thread(box, endpoint, { seen, waits, hurry, decorate, onData, on
     busy = true;
     const mine = visit, asked = id;
     try {
-      const { from, messages, typing, banned, gone = [], rates = {} } = await api(`${endpoint}?id=${asked}&after=${count}`);
+      const { from, messages, typing, banned, gone = [], rates = {}, now, canAsk } = await api(`${endpoint}?id=${asked}&after=${count}`);
       if (mine === visit) {
         if (from === count && messages.length) {
           const first = count === 0 && !drafts.length, stick = first || nearEnd();
@@ -235,7 +236,7 @@ export function thread(box, endpoint, { seen, waits, hurry, decorate, onData, on
         rateAll(rates);
         soon = typing === 'typing'; // pisze, więc odpowiedź przyjdzie lada chwila
         requestAnimationFrame(checkEnd);
-        onData?.(asked, { count, last: shown.at(-1)?.m ?? null, pending: drafts.length > 0, typing, banned });
+        onData?.(asked, { count, last: shown.at(-1)?.m ?? null, pending: drafts.length > 0, typing, banned, now, canAsk });
         if (failed) { failed = false; onError(null); }
       }
     } catch (e) { if (mine === visit) { failed = true; onError(e); } }
@@ -265,6 +266,16 @@ export function thread(box, endpoint, { seen, waits, hurry, decorate, onData, on
     get writing() { return Boolean(job); },
     /** Od razu pokazuje całą odpowiedź, która właśnie się pisze. */
     skip() { job?.stop(); },
+    /** Pokazuje wiadomość o numerze n i na chwilę ją wyróżnia. */
+    reveal(n) {
+      const el = shown.find(s => s.n === n)?.el;
+      if (!el) return;
+      letGo();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        el.scrollIntoView({ block: el.offsetHeight > box.clientHeight * .7 ? 'start' : 'center' });
+        move(el, [{ background: '#f5090f12', boxShadow: '0 0 0 10px #f5090f12', borderRadius: '8px' }, { background: '#f5090f00', boxShadow: '0 0 0 10px #f5090f00', borderRadius: '8px' }], { duration: 1600, easing: 'ease-in' });
+      }));
+    },
     rate(n, value) { own.set(n, value); rateAll({}); },
     open(next) {
       job?.stop(); job = null;

@@ -4,6 +4,8 @@ import { ask } from './ask.js';
 import { move, reorder } from './motion.js';
 import { ICONS } from './icons.js';
 import { extras } from './extras.js';
+import { draftButton } from './draft.js';
+import { openStats } from './stats.js';
 import { plain } from './text.js';
 
 const text = $('#text');
@@ -23,6 +25,7 @@ const showError = e => {
 let undoing = Promise.resolve(); // po kolei, żeby dwa cofnięcia naraz się nie nadpisały
 const chat = thread($('#messages'), '/api/admin', {
   onError: showError,
+  onData: () => draft.draw(),
   decorate(el) { // w panelu to tylko podgląd
     for (const e of el.querySelectorAll('.choice, .ask-open, .task input')) e.disabled = true;
   },
@@ -63,6 +66,7 @@ async function select(c) {
   $('#title').textContent = c?.title || '';
   box.clear(); // szkic i obrazy nie mogą trafić do innej rozmowy
   const loading = chat.open(c?.id || null);
+  draft.reset();
   parts.draw();
   draw();
   await loading;
@@ -138,6 +142,7 @@ $('#login form').addEventListener('submit', async e => {
 $('#logout').onclick = async () => {
   try { await api('/api/admin', { action: 'logout' }); show(false); } catch (e) { showError(e); }
 };
+$('#stats').onclick = () => openStats({ onError: showError, async onOpen(c, n) { await select(conversations.find(o => o.id === c.id) ?? c); chat.reveal(n); } });
 $('#back').onclick = () => select(null);
 $('#ban').onclick = async () => {
   const c = conversations.find(c => c.id === chat.id);
@@ -175,12 +180,21 @@ const box = composer($('#form'), async (value, images, previews, blocks) => {
   const undo = chat.preview({ from: 'admin', text: value, images: previews, blocks });
   typedAt = 0;
   setDoing(id, null);
+  draft.reset();
   try { await api('/api/admin', { action: 'reply', id, text: value, images, blocks }); } catch (e) { undo(); throw e; }
   if (mine === chat.visit) await chat.poll();
   await refresh();
 }, showError, (...args) => (parts = extras(doing)(...args)));
 
+const draft = draftButton($('#draft'), {
+  chat,
+  onError: showError,
+  read: () => ({ text: text.value, blocks: parts.items }),
+  put({ text: next, blocks }) { parts.swap(blocks); box.set(next); },
+});
+
 text.addEventListener('input', () => {
+  draft.draw();
   if (!chat.id || !text.value.trim() || Date.now() - typedAt < 4000) return;
   typedAt = Date.now();
   setDoing(chat.id, null);

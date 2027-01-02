@@ -3,13 +3,14 @@ import { redis } from '../lib/store.js';
 import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, askAgain, rateAnswer, setMode, takeBack } from '../lib/common.js';
 import { cleanImages, saveImages } from '../lib/images.js';
 import { cleanAnswers } from '../lib/blocks.js';
-import { aiReply } from '../lib/ai.js';
+import { aiReady, aiReply } from '../lib/ai.js';
 
 export const GET = handle(async request => {
   const q = new URL(request.url).searchParams;
-  const { id, banned, gone, rates } = await findConversation(q.get('id'));
+  const { id, banned, gone, rates, ai } = await findConversation(q.get('id'));
   const [data, [typing]] = await Promise.all([messagesAfter(id, q.get('after')), redis(['GET', `typing:${id}`])]);
-  return json({ ...data, typing: typing ? String(typing) : false, banned, gone, rates });
+  // now i canAsk: po kilku minutach bez odpowiedzi strona proponuje Artificial intelligence
+  return json({ ...data, typing: typing ? String(typing) : false, banned, gone, rates, now: Date.now(), canAsk: !ai && aiReady() });
 });
 
 export const POST = handle(async request => {
@@ -55,12 +56,13 @@ export const POST = handle(async request => {
   if (images.length && !(await limit(`rl:images:${ip(request)}`, 30, 3600, images.length))) throw new HttpError(429, 'Za dużo obrazów naraz. Spróbuj za godzinę.');
   // Identyfikator jest losowy i zna go tylko przeglądarka tej osoby.
   let id = body.id;
+  const first = !id;
   if (id) await openConversation(id);
   else {
     id = randomUUID();
     await redis(['HSET', `conv:${id}`, 'title', text.slice(0, 80) || 'Obraz']);
   }
   if (typeof body.ai === 'boolean') await setMode(id, body.ai);
-  await addMessage(id, 'user', text, { images: await saveImages(images) });
+  await addMessage(id, 'user', text, { images: await saveImages(images), first });
   return json({ id });
 });

@@ -3,7 +3,8 @@ import { move, still } from './motion.js';
 import { measure } from './pen.js';
 
 const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', ...(text !== undefined && { textContent: text }) });
-const number = new Intl.NumberFormat('pl', { maximumFractionDigits: 2, useGrouping: 'always' });
+const big = new Intl.NumberFormat('pl', { maximumFractionDigits: 2, useGrouping: 'always' }), small = new Intl.NumberFormat('pl', { maximumSignificantDigits: 2 });
+const number = { format: n => (Math.abs(n) < 1 ? small : big).format(n) }; // 0,0042 nie może zamienić się w 0
 /** Liczba z jednostką: „12,5 zł”, ale „40%”. */
 export const amount = (value, unit = '') => number.format(value) + (unit && (unit === '%' ? '' : '\u00a0') + unit);
 
@@ -28,10 +29,12 @@ function bars({ points, unit }) {
 /** Okrągłe wartości osi, najwyżej 5. */
 function ticks(values) {
   let low = Math.min(...values), high = Math.max(...values);
+  if (!low && !high) return [0, 1];
   if (low > 0 && low < high * .6) low = 0;
   if (low === high) { low -= 1; high += 1; }
   const rough = (high - low) / 4, unit = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 2.5, 5, 10].map(k => k * unit).find(s => s >= rough);
+  const whole = values.every(Number.isInteger); // przy liczbach całkowitych oś nie ma połówek
+  const step = [1, 2, 2.5, 5, 10].map(k => k * unit).find(s => s >= rough && (!whole || Number.isInteger(s))) ?? 1;
   const from = Math.floor(low / step), to = Math.ceil(high / step);
   return Array.from({ length: to - from + 1 }, (_, i) => Number(((from + i) * step).toPrecision(12)));
 }

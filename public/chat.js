@@ -15,7 +15,7 @@ import { ICONS, iconButton } from './icons.js';
 import { closeMenu, popMenu } from './menu.js';
 import { canSpeak, speak, stopSpeaking } from './speak.js';
 import { modeSwitch } from './mode.js';
-import { NAME, START_WITH_AI } from './config.js';
+import { NAME, START_WITH_AI, SUGGEST_AI_AFTER } from './config.js';
 
 const KEY = 'rozmowy';
 let saved = [];
@@ -73,13 +73,14 @@ const chat = thread($('#messages'), '/api/chat', {
     return logo;
   },
   onWritten: () => controls(),
-  onData(id, { count, last, pending, typing, banned }) {
+  onData(id, { count, last, pending, typing, banned, now, canAsk }) {
     showBan(banned);
     showTrouble();
     const c = entry(id);
     if (c && c.seen !== count) { c.seen = count; c.at = last?.at ?? c.at; store(); }
     if (banned || !(pending || last?.from === 'user')) wait.hide();
     else if (!stuck()) expect(typing || 'waiting');
+    suggestAi(canAsk && !isAi() && !banned && !pending && !typing && last?.from === 'user' && now - last.at > SUGGEST_AI_AFTER * 60_000);
     controls();
     if (isAi() && !banned && !pending && last?.from === 'user') askAi();
   },
@@ -142,6 +143,21 @@ function showTrouble() {
   box.setAttribute('role', 'alert');
   wait.hide();
   chat.tail.innerHTML = MARK;
+  chat.tail.append(box);
+  chat.follow();
+}
+/** Długo nie ma odpowiedzi: pod kropkami pojawia się propozycja. Decyduje użytkownik, a „Poczekam” chowa ją do następnego pytania. */
+const patient = new Set();
+function suggestAi(on) {
+  const old = chat.tail.querySelector('.away');
+  if (!on || !wait.state || patient.has(questionKey())) return old?.remove();
+  if (old) return;
+  const box = make('div', 'trouble away'), change = make('button', '', 'Przełącz na Artificial intelligence'), stay = make('button', '', 'Poczekam');
+  change.type = stay.type = 'button';
+  change.onclick = () => { box.remove(); pickMode(true); };
+  stay.onclick = () => { patient.add(questionKey()); box.remove(); if (!narrow.matches) $('#text').focus(); };
+  box.append(make('p', '', 'Odpowiedź może jeszcze potrwać. Możesz poczekać albo od razu zapytać Artificial intelligence.'), change, stay);
+  box.setAttribute('role', 'status');
   chat.tail.append(box);
   chat.follow();
 }

@@ -11,6 +11,7 @@ const ONCE = ['think', 'choices', 'ask']; // te mogą być w odpowiedzi tylko ra
 const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', ...(text !== undefined && { textContent: text }) });
 const nameOf = b => ({
   copy: b.title, chart: b.title, table: b.title || b.rows?.[0].filter(Boolean).join(', '), ask: b.type === 'ask' && b.items.map(q => q.text).join(', '), choices: b.items?.join?.(', '),
+  draw: b.title,
   sources: b.type === 'sources' && b.items.map(i => i.title || siteOf(i.url)).join(', '),
 }[b.type]) || BLOCKS[b.type].name;
 
@@ -29,11 +30,10 @@ export const extras = doing => (form, onChange) => {
   function draw() {
     const now = DOING.find(d => d.id === doing.now());
     row.replaceChildren(...items.map(b => {
-      const edit = make('button', 'chip-name', nameOf(b));
-      edit.type = 'button';
-      edit.title = 'Popraw';
+      const fixed = BLOCKS[b.type].onlyAi, edit = make(fixed ? 'span' : 'button', 'chip-name', nameOf(b)); // rysunku ze szkicu AI nie da się poprawić, tylko usunąć
       edit.insertAdjacentHTML('afterbegin', ICONS[BLOCKS[b.type].icon]);
-      edit.onclick = async () => {
+      if (!fixed) Object.assign(edit, { type: 'button', title: 'Popraw' });
+      if (!fixed) edit.onclick = async () => {
         const next = await editBlock(b.type, b);
         if (next && items.includes(b)) { items = items.map(o => (o === b ? next : o)); draw(); }
         input.focus();
@@ -69,7 +69,7 @@ export const extras = doing => (form, onChange) => {
       menu.append(make('h3', '', title), box);
     };
     group('Tekst', 'tiles', FORMATS.map(f => menuButton(f.label, f.icon, () => { close(); applyFormat(input, f); })));
-    group('Wstaw', 'inserts', Object.entries(BLOCKS).map(([type, { name, icon, about }]) => {
+    group('Wstaw', 'inserts', Object.entries(BLOCKS).filter(([, b]) => !b.onlyAi).map(([type, { name, icon, about }]) => {
       const b = menuButton(name, icon, () => { close(); add(type); });
       if (about) { b.classList.add('wide'); b.append(make('small', '', about)); }
       b.disabled = items.length >= MAX && !items.some(i => i.type === type && ONCE.includes(type));
@@ -88,6 +88,8 @@ export const extras = doing => (form, onChange) => {
   return {
     get items() { return items; },
     put(back) { items = [...back, ...items].slice(0, MAX); draw(); },
+    /** Podmienia wszystkie dodatki (szkic od AI). */
+    swap(next) { items = next.filter((b, i) => !ONCE.includes(b.type) || next.findIndex(o => o.type === b.type) === i).slice(0, MAX); draw(); },
     clear() { items = []; closeMenu(); draw(); },
     /** Po każdej zmianie tekstu w polu. */
     refresh: repaint,

@@ -18,14 +18,24 @@ Pod polem pisania użytkownik wybiera, kto odpowiada w danej rozmowie:
 - **Actual intelligence**: piszesz w panelu, jak dotąd.
 - **Artificial intelligence**: odpowiada Claude Haiku. Umie to samo co panel: tabele, wykresy, pytania, propozycje, tekst do skopiowania, źródła, tok myślenia i formatowanie. Widzi też obrazy i potrafi szukać w internecie.
 
+Artificial intelligence ma też czerwony pisak:
+- **Rysunki**: gdy ktoś poprosi o obraz, zdjęcie albo rysunek, AI rysuje go kreskami na oczach użytkownika. Proste schematy i mapki może dorysować sama, gdy pomagają coś wyjaśnić. Rysunek można zapisać jako obraz. Kod: `lib/draw.js` (sprawdzanie kresek) i `public/drawing.js` (rysowanie).
+- **Znaki w tekście**: np. znak zapytania przy czymś niepewnym, ptaszek, kółko wokół słowa, podkreślenie. Lista znaków: `public/signs.js`. Możesz ich używać też w swoich odpowiedziach: `{?}`, `{!}`, `{ok}`, `{nie}`, `{strzałka}`, `{żarówka}`, `{gwiazdka}`, `{serce}`, `{uśmiech}`, `{smutek}`, `{słońce}`, `((kółko))`, `__podkreślenie__`.
+
+Gdy w Actual intelligence przez 3 minuty nie ma odpowiedzi, pod kropkami pojawia się propozycja przełączenia na Artificial intelligence. Strona nigdy nie przełącza sama. Czas: `SUGGEST_AI_AFTER` w `public/config.js`.
+
 Strona pamięta wybór, a podpisy pod odpowiedziami pokazują, który tryb odpowiedział. W rozmowie z AI też możesz pisać z panelu. Takie rozmowy nie trafiają do „Czekają”, chyba że AI nie odpowie przez minutę. Gdy AI nie działa (brak klucza, brak środków, limit), powód widać w panelu nad listą rozmów.
 
 Co gdzie zmienić:
 - Kim jest AI, jak pisze i kiedy używa dodatków: `lib/instructions.js`, zwykłym językiem
-- Model, limity i wyszukiwanie: początek `lib/ai.js`. Domyślnie najwyżej 300 odpowiedzi i ok. 40 wyszukiwań dziennie na całej stronie oraz 60 odpowiedzi na godzinę dla jednej osoby. `SEARCHES_PER_DAY = 0` wyłącza wyszukiwanie.
+- Model, limity i wyszukiwanie: początek `lib/ai.js`. Domyślnie najwyżej 300 odpowiedzi (razem ze szkicami z panelu) i ok. 40 wyszukiwań dziennie na całej stronie oraz 60 odpowiedzi na godzinę dla jednej osoby. `SEARCHES_PER_DAY = 0` wyłącza wyszukiwanie.
 - Od którego trybu zaczyna nowa osoba: `START_WITH_AI` w `public/config.js`
 
-Wiadomości i obrazy z rozmów w trybie Artificial intelligence są wysyłane do Anthropic.
+Wiadomości i obrazy z rozmów w trybie Artificial intelligence są wysyłane do Anthropic. Tak samo rozmowa, w której klikniesz „Podpowiedź AI”.
+
+## Pomoc w panelu
+- **Podpowiedź AI** nad polem pisania: AI pisze szkic odpowiedzi, a Ty go poprawiasz i wysyłasz. Nic nie wysyła się samo. Jeśli coś już jest w polu, AI bierze to za wskazówkę. „Inny szkic” pisze od nowa, „Cofnij szkic” oddaje to, co było w polu.
+- **Statystyki** (ikona wykresu na górze): rozmowy, odpowiedzi AI i Twoje, koszt AI oraz lista odpowiedzi z kciukiem w dół z ostatnich 7, 30 albo 90 dni. Kliknięcie w odpowiedź otwiera rozmowę. Koszt jest liczony z cennika Anthropic wpisanego w `lib/ai.js` (`PRICE`), więc dokładna kwota jest zawsze w Claude Console. Usunięte rozmowy zostają w liczbach, ale bez treści.
 
 ## Co potrafi czat
 - Przycisk „+”: zdjęcie, aparat (na telefonie) i rysunek odręczny. Obrazy można też wkleić albo upuścić na stronę. W panelu tak samo.
