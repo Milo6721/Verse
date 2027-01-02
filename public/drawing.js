@@ -95,10 +95,26 @@ async function save(title, canvas) {
 }
 
 /** Zwraca ramkę z rysunkiem. Jej ink() rysuje go na żywo: { done, stop }. */
-export function drawing({ title, shapes = [], strokes, labels = [] }) {
+/** Podpis, który wszedłby na kreski albo na inny podpis, przesuwa się w najbliższe wolne miejsce. */
+function settle(labels, half, dots) {
+  const placed = [], big = 1.200; // na wąskim ekranie litery są większe niż LABEL
+  const free = (x, y, w) => !dots.some(p => Math.abs(p.x - x) < w * big + 2 && Math.abs(p.y - y) < LABEL * big * .6)
+    && !placed.some(o => Math.abs(o.x - x) < (w + o.w) * big + 2 && Math.abs(o.y - y) < LABEL * big);
+  labels.forEach((l, i) => {
+    let best = l;
+    search: for (let far = 0; far <= 48; far += 3) for (let k = 0; k < (far ? 16 : 1); k++) {
+      const x = l.x + far * Math.cos(k * Math.PI / 8), y = l.y + far * Math.sin(k * Math.PI / 8);
+      if (free(x, y, half[i])) { best = { ...l, x, y }; break search; }
+    }
+    placed.push({ ...best, w: half[i] });
+  });
+  return placed;
+}
+
+export function drawing({ title, shapes = [], strokes, labels: words = [] }) {
   const box = document.createElement('figure'), canvas = document.createElement('canvas'), foot = document.createElement('figcaption');
   const lines = visible(strokes.map(thing).filter(t => t.lines.length)).map(trace), dots = lines.flatMap(l => l.points);
-  const half = labels.map(l => measure(fontOf(100), l.text).width / 200 * LABEL);
+  const half = words.map(l => measure(fontOf(100), l.text).width / 200 * LABEL), labels = settle(words, half, dots);
   const xs = [...dots.map(p => p.x), ...labels.flatMap((l, i) => [l.x - half[i], l.x + half[i]])], ys = [...dots.map(p => p.y), ...labels.flatMap(l => [l.y - LABEL / 2, l.y + LABEL / 2])];
   const left = Math.min(...xs) - PAD, top = Math.min(...ys) - PAD, wide = Math.max(40, Math.max(...xs) + PAD - left), high = Math.max(30, Math.max(...ys) + PAD - top);
   box.style.setProperty('--shape', (wide / high).toFixed(3));
