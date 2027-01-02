@@ -18,10 +18,15 @@
 - Pod odpowiedzią: kopiowanie, ocena, czytanie na głos i prośba o inną odpowiedź. Oceny i prośby widać w panelu.
 - Dopóki nikt nie odpisał, pytanie można cofnąć do pola i poprawić (ołówek albo kwadrat). Gdy odpowiedź się pisze, kwadrat pokazuje ją od razu w całości.
 - Menu „…” przy rozmowie: przypnij, zmień nazwę, pobierz lub udostępnij, usuń. Przypięcia i nazwy są zapamiętane tylko w przeglądarce tej osoby.
+- W panelu przycisk „Aa” rozwija do góry trzy grupy:
+  - Tekst: pogrubienie, kursywa, skreślenie, zakreślenie, kod, nagłówek, listy, cytat i zadania do odhaczenia. Efekt widać od razu w polu. Skróty: Ctrl+B i Ctrl+I.
+  - Wstaw: pytania, tabela (można wkleić z Excela), wykres słupkowy lub liniowy, propozycje kolejnych wiadomości, tekst do skopiowania, źródła i tok myślenia. Najwyżej 6 w jednej odpowiedzi.
+  - Pytania (od 1 do 5) pojawiają się użytkownikowi zamiast pola pisania, po jednym naraz. W każdym zaznacza jedną albo kilka odpowiedzi, może też wpisać własną, pominąć pytanie, wrócić do poprzedniego albo zamknąć całość. Kod: `public/questions.js`.
+  - Co teraz widzi użytkownik: np. „Szukam w internecie” zamiast zmieniających się słów. Znika po 2 minutach albo gdy admin zacznie pisać. Lista: `DOING` w `public/config.js`.
 - Gdy karta jest w tle, a ktoś czeka na odpowiedź, strona sprawdza ją co 20 sekund (najdłużej 10 minut) i zmienia tytuł karty.
 
 ## Obrazy
-W jednej wiadomości mogą być najwyżej 4 obrazy. Przeglądarka zmniejsza je do ok. 300 KB, a w bazie mieści się 250 ostatnich (razem do ok. 100 MB). Starsze znikają same. Limity: `lib/images.js`.
+W jednej wiadomości mogą być najwyżej 4 obrazy. Przeglądarka zmniejsza je do ok. 300 KB, a w bazie mieści się 250 ostatnich (razem do ok. 100 MB). Starsze znikają same. Limity: `lib/images.js`, a dla tabel, wykresów i innych dodatków `lib/blocks.js`.
 
 ## Co zmienić
 - Logo: podmień `public/logo.png`, `public/mark.js` (kręcące się kółko), ikonki `favicon.svg`, `favicon.ico` i `icon.png` oraz `link.png` (podgląd linku)

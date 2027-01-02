@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { redis } from '../lib/store.js';
 import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, withdrawImage } from '../lib/common.js';
 import { cleanImages, saveImages } from '../lib/images.js';
+import { cleanBlocks } from '../lib/blocks.js';
 
 const SESSION = 12 * 3600;
 const sha = s => createHash('sha256').update(s).digest();
@@ -58,14 +59,18 @@ export const POST = handle(async request => {
   }
   if (body.action === 'reply') {
     const images = cleanImages(body.images);
-    const text = cleanText(body.text, 6000, images.length > 0);
+    const blocks = cleanBlocks(body.blocks);
+    const text = cleanText(body.text, 6000, images.length + blocks.length > 0);
     const id = await openConversation(body.id);
-    await addMessage(id, 'admin', text, await saveImages(images));
+    await addMessage(id, 'admin', text, { images: await saveImages(images), blocks });
     await redis(['DEL', `typing:${id}`]);
     return json({ ok: true });
   }
   if (body.action === 'typing') {
-    await redis(['SET', `typing:${await openConversation(body.id)}`, '1', 'EX', 8]);
+    // doing: co widzi czekający, np. "search" (lista w public/config.js). Zwykłe pisanie wygasa szybko, a pusty napis je zdejmuje.
+    const { doing } = body, key = `typing:${await openConversation(body.id)}`;
+    if (doing !== undefined && (typeof doing !== 'string' || !/^[a-z]{0,10}$/.test(doing))) throw new HttpError(400, 'Nieprawidłowe dane.');
+    await redis(doing === '' ? ['DEL', key] : ['SET', key, doing ?? 'typing', 'EX', doing ? 120 : 8]);
     return json({ ok: true });
   }
   if (body.action === 'ban') {

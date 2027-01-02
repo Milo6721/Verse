@@ -52,13 +52,9 @@
         <p id="status" class="status" role="status"></p>
         <form id="form" class="composer">
           <label class="sr" for="text">Twoja odpowiedź</label>
-          <textarea id="text" rows="1" maxlength="6000" placeholder="Napisz odpowiedź"></textarea>
+          <div class="field"><textarea id="text" rows="1" maxlength="6000" placeholder="Napisz odpowiedź"></textarea></div>
           <div class="tools">
-            <div class="format" role="group" aria-label="Formatowanie">
-              <button type="button" data-wrap="**">Pogrub</button>
-              <button type="button" data-line="- ">Lista</button>
-              <button type="button" data-wrap="`">Kod</button>
-            </div>
+            <button class="extras" type="button" aria-label="Formatowanie i dodatki" title="Formatowanie i dodatki">Aa<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 12 4-4 4 4"/></svg></button>
             <button class="send" type="submit" aria-label="Wyślij odpowiedź"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4.500M5 9.500l5-5 5 5"/></svg></button></div>
         </form>
       </div>

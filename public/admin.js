@@ -3,6 +3,8 @@ import { swipeRows } from './swipe.js';
 import { ask } from './ask.js';
 import { move, reorder } from './motion.js';
 import { ICONS } from './icons.js';
+import { extras } from './extras.js';
+import { plain } from './text.js';
 
 const text = $('#text');
 let inside = false, filter = 'waiting', conversations = [], typedAt = 0;
@@ -21,6 +23,9 @@ const showError = e => {
 let undoing = Promise.resolve(); // po kolei, żeby dwa cofnięcia naraz się nie nadpisały
 const chat = thread($('#messages'), '/api/admin', {
   onError: showError,
+  decorate(el) { // w panelu to tylko podgląd
+    for (const e of el.querySelectorAll('.choice, .ask-open, .task input')) e.disabled = true;
+  },
   onRate(el, value) { // ocena użytkownika pod odpowiedzią
     el.querySelector('.rated')?.remove();
     if (!value) return;
@@ -58,6 +63,7 @@ async function select(c) {
   $('#title').textContent = c?.title || '';
   box.clear(); // szkic i obrazy nie mogą trafić do innej rozmowy
   const loading = chat.open(c?.id || null);
+  parts.draw();
   draw();
   await loading;
   if (c) { text.focus(); await refresh(); }
@@ -82,7 +88,7 @@ function draw() {
     b.type = 'button';
     if (c.id === chat.id) b.setAttribute('aria-current', 'true');
     b.append(make('span', 'row-title', c.title), make('time', '', when(c.at)),
-      make('span', 'row-last', c.banned ? 'Zbanowany' : c.from === 'admin' ? `Ty: ${c.last.replace(/\*\*|`/g, '')}` : c.unread ? `Nowe wiadomości: ${c.unread}` : 'Czeka na odpowiedź'));
+      make('span', 'row-last', c.banned ? 'Zbanowany' : c.from === 'admin' ? `Ty: ${plain(c.last)}` : c.unread ? `Nowe wiadomości: ${c.unread}` : 'Czeka na odpowiedź'));
     b.onclick = () => select(c);
     const trash = make('button', 'trash', 'Usuń');
     trash.type = 'button';
@@ -139,31 +145,40 @@ for (const b of document.querySelectorAll('[data-filter]')) b.onclick = () => {
   draw();
 };
 
-const box = composer($('#form'), async (value, images, previews) => {
+// Co widzi użytkownik, gdy czeka: wybrane w menu „Aa”, np. „Szukam w internecie”. Znika po 2 minutach albo gdy admin zacznie pisać.
+const shownDoing = new Map(); // rozmowa: { id, timer }
+function setDoing(id, what) {
+  clearTimeout(shownDoing.get(id)?.timer);
+  if (what) shownDoing.set(id, { id: what, timer: setTimeout(setDoing, 120_000, id, null) }); else shownDoing.delete(id);
+  parts?.draw();
+}
+const doing = {
+  waits: () => chat.last?.m.from === 'user',
+  now: () => shownDoing.get(chat.id)?.id ?? null,
+  async pick(what) {
+    const id = chat.id, before = doing.now();
+    setDoing(id, what);
+    text.focus();
+    try { await api('/api/admin', { action: 'typing', id, doing: what ?? '' }); } catch (e) { setDoing(id, before); showError(e); }
+  },
+};
+
+let parts = null;
+const box = composer($('#form'), async (value, images, previews, blocks) => {
   const id = chat.id, mine = chat.visit;
-  const undo = chat.preview({ from: 'admin', text: value, images: previews });
+  const undo = chat.preview({ from: 'admin', text: value, images: previews, blocks });
   typedAt = 0;
-  try { await api('/api/admin', { action: 'reply', id, text: value, images }); } catch (e) { undo(); throw e; }
+  setDoing(id, null);
+  try { await api('/api/admin', { action: 'reply', id, text: value, images, blocks }); } catch (e) { undo(); throw e; }
   if (mine === chat.visit) await chat.poll();
   await refresh();
-}, showError);
+}, showError, (...args) => (parts = extras(doing)(...args)));
 
 text.addEventListener('input', () => {
   if (!chat.id || !text.value.trim() || Date.now() - typedAt < 4000) return;
   typedAt = Date.now();
+  setDoing(chat.id, null);
   api('/api/admin', { action: 'typing', id: chat.id }).catch(() => {});
 });
-for (const b of document.querySelectorAll('.format button')) b.onclick = () => {
-  const { selectionStart: a, selectionEnd: z, value } = text;
-  const w = b.dataset.wrap;
-  const start = w ? a : value.lastIndexOf('\n', a - 1) + 1;
-  const picked = value.slice(start, z);
-  const next = w ? w + picked + w : picked.split('\n').map(l => b.dataset.line + l).join('\n');
-  text.setRangeText(next, start, z, 'end');
-  if (w && !picked) text.setSelectionRange(a + w.length, a + w.length);
-  text.focus();
-  text.dispatchEvent(new Event('input'));
-};
-
 setInterval(() => { if (inside && !document.hidden) refresh(); }, 5000);
 refresh();

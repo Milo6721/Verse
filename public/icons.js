@@ -25,9 +25,46 @@ export const ICONS = {
   close: icon('<path d="m5 5 10 10M15 5 5 15"/>'),
 };
 
+// Ikony menu „Aa” i dodatków do odpowiedzi
+Object.assign(ICONS, {
+  bold: icon('<path d="M6.500 4h4.300a2.900 2.900 0 0 1 0 5.800H6.500zM6.500 9.800h5.100a3.100 3.100 0 0 1 0 6.200H6.500z" stroke-width="2.300"/>'),
+  italic: icon('<path d="M8.500 4h6M5.500 16h6M11.700 4 8.300 16"/>'),
+  strike: icon('<path d="M14 6.300C13.400 4.800 12 4 10 4 7.700 4 6.200 5.100 6.200 6.800c0 3.800 7.900 2.200 7.900 6.200 0 1.900-1.700 3-4.100 3-2.300 0-3.900-1-4.400-2.700M3.500 10h13"/>'),
+  marker: icon('<path d="m7.500 14.400.5-2.900 6-7.300 2.800 2.300-6 7.300zM8 11.500l2.800 2.300"/><path d="M3.500 17h9" stroke-width="2.600" opacity=".35"/>'),
+  code: icon('<path d="M7 6 3 10l4 4M13 6l4 4-4 4"/>'),
+  heading: icon('<path d="M5.500 4v12M14.500 4v12M5.500 10h9"/>'),
+  bullets: icon('<path d="M8 5.500h8.500M8 10h8.500M8 14.500h8.500"/><path d="M4 5.500h.01M4 10h.01M4 14.500h.01" stroke-width="2.700"/>'),
+  numbers: icon('<path d="M9 5.500h7.500M9 10h7.500M9 14.500h7.500M3.500 4.300 4.800 3.500v4.200M3.300 12.700c.3-1.300 2.700-1.200 2.500.3-.1.900-1.500 1.700-2.600 3h2.800"/>'),
+  quote: icon('<path d="M4 4.500v11M8 6.500h8.500M8 10h8.500M8 13.500h5"/>'),
+  tasks: icon('<rect x="3" y="3.500" width="5" height="5" rx="1.500"/><path d="M11 6h6M11 14h6M3.200 14l1.700 1.800 3.200-3.800"/>'),
+  table: icon('<rect x="3" y="4" width="14" height="12" rx="2.500"/><path d="M3 8.200h14M8 8.200V16M12.700 8.200V16"/>'),
+  chart: icon('<path d="M4.500 16v-5M10 16V4.500M15.500 16V8.500" stroke-width="2.600"/>'),
+  choices: icon('<rect x="3" y="3.500" width="14" height="5.300" rx="2.650"/><rect x="3" y="11.200" width="14" height="5.300" rx="2.650"/><path d="M6.500 6.150h4M6.500 13.850h6"/>'),
+  think: icon('<path d="M7.700 14.300c0-1.500-2.700-2.700-2.700-5.900a5 5 0 0 1 10 0c0 3.200-2.700 4.400-2.700 5.900zM8.200 17h3.600"/>'),
+  sources: icon('<path d="M8.500 11.500a3.200 3.200 0 0 0 4.600 0l2.700-2.700a3.250 3.250 0 0 0-4.600-4.600l-1 1M11.500 8.500a3.200 3.200 0 0 0-4.600 0l-2.700 2.700a3.250 3.250 0 0 0 4.600 4.600l1-1"/>'),
+  eye: icon('<path d="M2.800 10S5.300 5.300 10 5.300 17.200 10 17.200 10 14.700 14.700 10 14.700 2.800 10 2.800 10z"/><circle cx="10" cy="10" r="2.200"/>'),
+  next: icon('<path d="m7.500 5 5 5-5 5"/>'),
+  forward: icon('<path d="M4.500 10H15M10.800 5.800 15 10l-4.200 4.200"/>'),
+  follow: icon('<path d="M5 4.500v3.700a3 3 0 0 0 3 3h7M11.800 8l3.200 3.200-3.200 3.200"/>'),
+  ask: icon('<path d="M5.800 3.500h8.400A2.800 2.800 0 0 1 17 6.300v5.400a2.800 2.800 0 0 1-2.800 2.800h-4L6.500 17.300v-2.800h-.7A2.800 2.800 0 0 1 3 11.700V6.300a2.800 2.800 0 0 1 2.800-2.800z"/><path d="M8.300 7.500c.2-1 .9-1.500 1.800-1.500 1 0 1.700.6 1.700 1.500 0 1.200-1.700 1.300-1.700 2.400M10.050 11.900h.01"/>'),
+});
+
 /** Mały przycisk z samą ikoną. */
 export function iconButton(cls, label, name, onClick) {
   const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, innerHTML: ICONS[name], title: label, onclick: onClick });
   b.setAttribute('aria-label', label);
+  return b;
+}
+
+/** Przycisk „Kopiuj”. text(): co ma trafić do schowka. */
+export function copyButton(cls, text) {
+  const b = iconButton(cls, 'Kopiuj', 'copy', async () => {
+    let ok = true;
+    try { await navigator.clipboard.writeText(text()); } catch { ok = false; }
+    b.innerHTML = ICONS[ok ? 'done' : 'close'];
+    b.title = ok ? 'Skopiowano' : 'Nie udało się skopiować';
+    b.classList.add('said');
+    setTimeout(() => { b.innerHTML = ICONS.copy; b.title = 'Kopiuj'; b.classList.remove('said'); }, 1800);
+  });
   return b;
 }

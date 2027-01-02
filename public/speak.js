@@ -1,8 +1,9 @@
 // Czytanie odpowiedzi na głos głosem wbudowanym w urządzenie.
+import { plain } from './text.js';
+
 const synth = window.speechSynthesis;
 export const canSpeak = Boolean(synth && window.SpeechSynthesisUtterance);
 
-const plain = text => text.replace(/^```.*$/gm, '').replace(/^#{1,3}\s+/gm, '').replace(/\*\*|`/g, '').replace(/https?:\/\/\S+/g, 'link');
 const isEnglish = text => !/[ąćęłńóśźż]/i.test(text) && /\b(the|and|you|are|with|for)\b/i.test(text);
 
 let now = null; // trzyma też zdania: bez tego Chrome potrafi je zgubić w połowie
@@ -11,7 +12,7 @@ export function stopSpeaking() { now?.stop(); }
 /** Czyta tekst zdanie po zdaniu. onEnd: gdy skończy albo ktoś przerwie. */
 export function speak(text, onEnd) {
   stopSpeaking();
-  const clean = plain(text), lang = isEnglish(clean) ? 'en' : 'pl';
+  const clean = plain(text).replace(/https?:\/\/\S+/g, 'link'), lang = isEnglish(clean) ? 'en' : 'pl';
   const voice = synth.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
   const lines = (clean.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|\n+|$)/g) ?? []).map(s => s.trim()).filter(Boolean).map(s => {
     const u = new SpeechSynthesisUtterance(s);

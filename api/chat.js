@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { redis } from '../lib/store.js';
 import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, askAgain, rateAnswer, takeBack } from '../lib/common.js';
 import { cleanImages, saveImages } from '../lib/images.js';
+import { cleanAnswers } from '../lib/blocks.js';
 
 export const GET = handle(async request => {
   const q = new URL(request.url).searchParams;
   const { id, banned, gone, rates } = await findConversation(q.get('id'));
-  const [data, [typing]] = await Promise.all([messagesAfter(id, q.get('after')), redis(['EXISTS', `typing:${id}`])]);
-  return json({ ...data, typing: Boolean(typing), banned, gone, rates });
+  const [data, [typing]] = await Promise.all([messagesAfter(id, q.get('after')), redis(['GET', `typing:${id}`])]);
+  return json({ ...data, typing: typing ? String(typing) : false, banned, gone, rates });
 });
 
 export const POST = handle(async request => {
@@ -31,6 +32,13 @@ export const POST = handle(async request => {
     await askAgain(await openConversation(body.id));
     return json({ ok: true });
   }
+  if (body.action === 'answer') { // odpowiedzi na pytania, które pojawiły się zamiast pola pisania
+    const qa = cleanAnswers(body.qa);
+    if (!(await limit(`rl:chat:${ip(request)}`, 15, 60))) throw new HttpError(429, 'Za dużo wiadomości naraz. Odczekaj minutę.');
+    const id = await openConversation(body.id);
+    await addMessage(id, 'user', qa.map(pair => pair.join('\n')).join('\n\n'), { qa });
+    return json({ id });
+  }
   const images = cleanImages(body.images);
   const text = cleanText(body.text, undefined, images.length > 0);
   if (!(await limit(`rl:chat:${ip(request)}`, 15, 60))) throw new HttpError(429, 'Za dużo wiadomości naraz. Odczekaj minutę.');
@@ -42,6 +50,6 @@ export const POST = handle(async request => {
     id = randomUUID();
     await redis(['HSET', `conv:${id}`, 'title', text.slice(0, 80) || 'Obraz']);
   }
-  await addMessage(id, 'user', text, await saveImages(images));
+  await addMessage(id, 'user', text, { images: await saveImages(images) });
   return json({ id });
 });

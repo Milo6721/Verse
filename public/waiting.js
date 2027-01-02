@@ -3,6 +3,7 @@ import { MARK, spin } from './mark.js';
 import { gather, makeDots } from './dots.js';
 import { write } from './write.js';
 import { glide, move, still } from './motion.js';
+import { DOING } from './config.js';
 
 // Słowa pokazywane po kolei. Można dopisać własne.
 const WORDS = ['Thinking', 'Reversing', 'Pondering', 'Venturing', 'Conversing', 'Musing', 'Inventing', 'Rhyming', 'Rehearsing', 'Scribbling'];
@@ -39,7 +40,7 @@ export function waiting(tail) {
   }
   return {
     get state() { return state; },
-    /** next: 'waiting' albo 'typing'. logo: skąd ma przylecieć logo (z powitania). */
+    /** next: 'waiting', 'typing' albo czynność z DOING. logo: skąd ma przylecieć logo (z powitania). */
     show(next, logo) {
       if (next === state) return;
       const first = !state;
@@ -56,11 +57,11 @@ export function waiting(tail) {
         step = 0;
       }
       state = next;
-      const rate = next === 'typing' ? 1.25 : 1;
+      const rate = next === 'waiting' ? 1 : 1.25;
       spinner.rate = rate;
       for (const dot of tail.querySelectorAll('.dots i')) for (const a of dot.getAnimations()) a.updatePlaybackRate(rate);
       clearInterval(timer);
-      if (next === 'typing') say('Ktoś właśnie pisze odpowiedź', 'pl', first ? 200 : 0);
+      if (next !== 'waiting') say(DOING.find(d => d.id === next)?.text ?? 'Ktoś właśnie pisze odpowiedź', 'pl', first ? 200 : 0);
       else {
         nextWord(first ? (logo ? 430 : 200) : 0);
         timer = setInterval(() => { if (!document.hidden) nextWord(); }, EVERY);

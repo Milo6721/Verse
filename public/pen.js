@@ -100,9 +100,9 @@ function strokes(piece, w, reach) {
   return long.length ? long : result.slice(0, 1); // drobne odpryski dorysują się same
 }
 
-/** Litera pocięta na etapy rysowania. */
-export function glyph(font, color, char) {
-  const key = `${font}|${color}|${char}`;
+/** Litera pocięta na etapy rysowania. thick: grubość dodatkowego obrysu przy pogrubieniu. */
+export function glyph({ font, color, thick = 0 }, char) {
+  const key = `${font}|${color}|${thick}|${char}`;
   if (cache.has(key)) return cache.get(key);
   const m = measure(font, char);
   const pad = Math.ceil(Math.max(4, m.fontBoundingBoxAscent * .25)) * SCALE;
@@ -113,6 +113,10 @@ export function glyph(font, color, char) {
   c.scale(SCALE, SCALE);
   c.font = font; c.fillStyle = color;
   c.fillText(char, pad / SCALE, base / SCALE);
+  if (thick) {
+    Object.assign(c, { strokeStyle: color, lineWidth: thick, lineJoin: 'round' });
+    c.strokeText(char, pad / SCALE, base / SCALE);
+  }
   const image = c.getImageData(0, 0, w, h), data = image.data;
 
   const ink = new Uint8Array(w * h);
@@ -165,15 +169,16 @@ export function warm(font, color, chars) {
   const queue = [...new Set(chars)];
   const next = () => {
     if (!queue.length) return;
-    glyph(font, color, queue.shift());
+    glyph({ font, color }, queue.shift());
     idle(next);
   };
   document.fonts.load(font, chars).catch(() => {}).then(() => idle(next));
 }
 
 /** Płótno nad jednym słowem. draw(t) rysuje stan po t ms i zwraca true, gdy słowo jest gotowe. */
-export function wordInk(span, chars, font, color, pace, baseline) {
-  const letters = chars.map((ch, i) => ({ g: glyph(font, color, ch), x: measure(font, chars.slice(0, i).join('')).width }));
+export function wordInk(span, chars, look, pace) {
+  const { font, baseline } = look;
+  const letters = chars.map((ch, i) => ({ g: glyph(look, ch), x: measure(font, chars.slice(0, i).join('')).width }));
   const pad = Math.max(...letters.map(l => l.g.pad)), base = Math.max(...letters.map(l => l.g.base));
   const canvas = sheet(Math.ceil(measure(font, chars.join('')).width * SCALE) + 2 * pad, base + Math.max(...letters.map(l => l.g.h - l.g.base)));
   Object.assign(canvas.style, {

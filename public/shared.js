@@ -1,14 +1,23 @@
 import { NAME } from './config.js';
-import { render, write } from './write.js';
+import { write } from './write.js';
+import { plain, render } from './text.js';
+import { asText, drawBlock, openThink } from './blocks.js';
+import { measure } from './pen.js';
 import { MARK } from './mark.js';
 import { attachments, dropPicture, pictures } from './images.js';
-import { ICONS, iconButton } from './icons.js';
+import { ICONS, copyButton } from './icons.js';
 import { dictation } from './dictate.js';
 import { move, still } from './motion.js';
 
 export const $ = s => document.querySelector(s);
 for (const el of document.querySelectorAll('[data-name]')) el.textContent = NAME;
 document.title = document.title.replace('Vena', NAME);
+
+// Bradley Hand na iPhonie i Macu ma tylko jedną grubość, więc pogrubienie trzeba dorysować obrysem
+document.fonts.load('700 40px "Bradley Hand"', 'm').catch(() => {}).then(() => {
+  const wide = (weight, font) => measure(`${weight} 40px ${font}monospace`, 'mamowi').width, hand = '"Bradley Hand", ';
+  document.documentElement.classList.toggle('one-weight', wide(400, hand) !== wide(400, '') && wide(400, hand) === wide(700, hand));
+});
 
 export function make(tag, cls, text) {
   const e = document.createElement(tag);
@@ -32,7 +41,7 @@ const day = new Intl.DateTimeFormat('pl', { day: 'numeric', month: 'short' });
 export const isToday = at => new Date(at).toDateString() === new Date().toDateString();
 export const when = at => (isToday(at) ? time : day).format(at);
 
-const isEmpty = m => !m.text && !m.images?.length && !m.again; // np. cofnięta wiadomość
+const isEmpty = m => !m.text && !m.images?.length && !m.blocks && !m.again; // np. cofnięta wiadomość
 
 function message(m, onUndo) {
   if (m.again) {
@@ -48,19 +57,17 @@ function message(m, onUndo) {
   if (m.from === 'admin') {
     el.innerHTML = MARK;
     body.append(render(m.text));
-    const copy = iconButton('tool', 'Kopiuj', 'copy', async () => {
-      let ok = true;
-      try { await navigator.clipboard.writeText(m.text); } catch { ok = false; }
-      copy.innerHTML = ICONS[ok ? 'done' : 'close'];
-      copy.title = ok ? 'Skopiowano' : 'Nie udało się skopiować';
-      copy.classList.add('said');
-      setTimeout(() => { copy.innerHTML = ICONS.copy; copy.title = 'Kopiuj'; copy.classList.remove('said'); }, 1800);
-    });
-    if (m.text) foot.prepend(copy);
+    if (asText(m)) foot.prepend(copyButton('tool', () => asText(m)));
+  } else if (m.qa) {
+    body.append(...m.qa.map(([q, a]) => { const pair = make('div', 'qa'); pair.append(make('span', '', q), make('span', '', a)); return pair; }));
   } else body.textContent = m.text;
   body.hidden = !m.text;
   const pics = m.images ? [pictures(m.images, m.from === 'admin' && onUndo)] : [];
-  el.append(...(m.from === 'admin' ? [body, ...pics] : [...pics, body]), foot);
+  if (m.from === 'admin') { // tok myślenia zawsze na górze, a propozycje i pytania na samym dole
+    const place = b => ({ think: 0, choices: 2, ask: 3 }[b.type] ?? 1);
+    const [above, between, ...below] = [0, 1, 2, 3].map(k => (m.blocks ?? []).filter(b => place(b) === k).map(drawBlock).filter(Boolean));
+    el.append(...above, body, ...pics, ...between, ...below.flat(), foot);
+  } else el.append(...pics, body, foot);
   return el;
 }
 
@@ -112,36 +119,58 @@ export function thread(box, endpoint, { seen, waits, decorate, onData, onUndo, o
   down.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v11.500M5 10.500l5 5 5-5"/></svg>';
   down.onclick = follow;
   box.nextElementSibling.prepend(down);
+  let atEnd = true;
   const checkEnd = () => {
+    atEnd = left() < 60;
     down.hidden = !id || Boolean(chase) || nearEnd();
     if (job && !chase && left() < 3) follow();
   };
   box.addEventListener('scroll', checkEnd, { passive: true });
+  // Gdy pole na dole rośnie (pytania, dodatki), koniec rozmowy zostaje na widoku
+  new ResizeObserver(() => { if (atEnd && !chase) toEnd(); }).observe(box);
 
-  /** Odpowiedź, która pisze się na żywo. Kilka naraz ustawia się w kolejce. */
+  /** Odpowiedź, która pisze się na żywo: po kolei tok myślenia, tekst, obrazy i dodatki. Kilka odpowiedzi naraz ustawia się w kolejce. */
   function writeLive(el, text) {
     const previous = job;
+    const parts = [...el.querySelectorAll(':scope > :is(.think, .body, .pics, .block)')].filter(p => !p.hidden);
+    const shownWhole = p => p.matches('.pics, .is-ask'); // tu nie ma czego pisać
+    const pace = Math.min(15, 14000 / Math.max(1, parts.reduce((n, p) => n + (shownWhole(p) ? 0 : p.textContent.length), 0))); // całość trwa najwyżej ok. 14 s
+    let ink = null, stopped = false, wake = null;
+    const pause = ms => !stopped && !still() && new Promise(r => { wake = r; setTimeout(r, ms); });
     el.classList.add('writing');
     el.hidden = Boolean(previous);
-    let logo = null;
-    const start = (previous?.done ?? Promise.resolve()).then(() => {
-      if (!el.isConnected) return;
+    for (const p of parts) p.hidden = true;
+    const me = { stop() { previous?.stop(); stopped = true; wake?.(); ink?.stop(); } };
+    job = me;
+    async function run() {
+      await previous?.done;
+      if (!el.isConnected) return null;
       el.hidden = false;
       live.textContent = text;
-      logo = onAnswer?.(el);
+      const logo = onAnswer?.(el);
       if (!chase && nearEnd()) follow();
-      return new Promise(r => setTimeout(r, still() ? 0 : 170)); // kropki zbiegają się w miejsce, gdzie ruszy pióro
-    });
-    const mine = write(el.querySelector('.body'), start, () => {});
-    const me = { stop() { previous?.stop(); mine.stop(); } };
-    me.done = mine.done.then(() => {
-      el.classList.remove('writing'); // teraz pokazują się też obrazy
+      await pause(170); // kropki zbiegają się w miejsce, gdzie ruszy pióro
+      for (const part of parts) {
+        const thinks = part.matches('.think');
+        part.hidden = false;
+        if (stopped || shownWhole(part)) continue;
+        if (thinks) openThink(part, true);
+        ink = write(part, null, () => {}, thinks ? pace * .7 : pace);
+        await ink.done;
+        if (!thinks) continue;
+        await pause(700); // myśli zwijają się, zanim zacznie się odpowiedź
+        openThink(part, false);
+        await pause(260);
+      }
+      return logo;
+    }
+    me.done = run().catch(e => { console.error(e); for (const p of parts) p.hidden = false; }).then(logo => {
+      el.classList.remove('writing');
       logo?.stop();
       if (job === me) job = null;
       if (chase) follow();
       onWritten?.();
     });
-    job = me;
   }
 
   function rateAll(rates) {
@@ -181,7 +210,7 @@ export function thread(box, endpoint, { seen, waits, decorate, onData, onUndo, o
               drafts = drafts.filter(d => d !== draft);
             } else if (drafts.length) drafts[0].el.before(el);
             else list.append(el);
-            if (m.from === 'admin' && count + i >= known) writeLive(el, m.text || 'Obraz');
+            if (m.from === 'admin' && count + i >= known) writeLive(el, asText(m) || 'Obraz');
           });
           count += messages.length;
           if (first) {
@@ -201,7 +230,7 @@ export function thread(box, endpoint, { seen, waits, decorate, onData, onUndo, o
           if (isEmpty(m)) { el.remove(); shown.splice(i, 1); }
         }
         rateAll(rates);
-        soon = Boolean(typing);
+        soon = typing === 'typing'; // pisze, więc odpowiedź przyjdzie lada chwila
         requestAnimationFrame(checkEnd);
         onData?.(asked, { count, last: shown.at(-1)?.m ?? null, pending: drafts.length > 0, typing, banned });
         if (failed) { failed = false; onError(null); }
@@ -223,6 +252,13 @@ export function thread(box, endpoint, { seen, waits, decorate, onData, onUndo, o
     get visit() { return visit; },
     get last() { return shown.at(-1); },
     get pending() { return drafts.length > 0; },
+    /** Pytania admina, na które nikt jeszcze nie odpowiedział: { el, n, items } albo null. */
+    get asked() {
+      if (drafts.length || job) return null;
+      const since = shown.findLastIndex(s => s.m.from === 'user');
+      const found = shown.slice(since + 1).findLast(s => s.m.blocks?.some(b => b.type === 'ask'));
+      return found ? { el: found.el, n: found.n, items: found.m.blocks.find(b => b.type === 'ask').items } : null;
+    },
     get writing() { return Boolean(job); },
     /** Od razu pokazuje całą odpowiedź, która właśnie się pisze. */
     skip() { job?.stop(); },
@@ -247,11 +283,14 @@ export function thread(box, endpoint, { seen, waits, decorate, onData, onUndo, o
   };
 }
 
-/** Pole wiadomości: Enter wysyła, Shift+Enter robi nową linię. Można dodać obrazy. */
-export function composer(form, send, onError) {
+/**
+ * Pole wiadomości: Enter wysyła, Shift+Enter robi nową linię. Można dodać obrazy.
+ * extras(form, onChange): w panelu, dodatki do odpowiedzi (extras.js).
+ */
+export function composer(form, send, onError, extras) {
   const input = form.querySelector('textarea');
   const button = form.querySelector('[type=submit]');
-  const isBlank = () => !input.value.trim() && !shots.items.length;
+  const isBlank = () => !input.value.trim() && !shots.items.length && !added?.items.length;
   const sendLabel = button.getAttribute('aria-label');
   let halt = null; // co robi przycisk przy pustym polu, np. cofa pytanie
   button.insertAdjacentHTML('beforeend', ICONS.stop);
@@ -263,11 +302,14 @@ export function composer(form, send, onError) {
     form.classList.toggle('halt', stops);
     button.title = stops ? halt.label : '';
     button.setAttribute('aria-label', stops ? halt.label : sendLabel);
+    added?.refresh();
   };
+  const added = extras?.(form, () => fit());
   const shots = attachments(form, () => fit());
   const voice = dictation(form, onError);
-  const putBack = (text, images) => {
+  const putBack = (text, images, blocks) => {
     input.value = [text, input.value].filter(Boolean).join('\n');
+    if (blocks) added?.put(blocks);
     shots.put(images);
   };
   input.addEventListener('input', fit);
@@ -281,9 +323,10 @@ export function composer(form, send, onError) {
     button.disabled = true;
     const mine = shots.version;
     await shots.ready(); // obraz może się jeszcze zmniejszać
-    const text = input.value.trim(), images = shots.items;
-    if (mine === shots.version && (text || images.length)) {
+    const text = input.value.trim(), images = shots.items, blocks = added?.items ?? [];
+    if (mine === shots.version && (text || images.length || blocks.length)) {
       input.value = '';
+      added?.clear();
       shots.remove(images);
       input.focus();
       onError(null);
@@ -293,10 +336,10 @@ export function composer(form, send, onError) {
         { transform: 'translateY(16px)', opacity: 0, offset: .41, easing: 'cubic-bezier(.2, .7, .2, 1)' }, { transform: 'none', opacity: 1 },
       ], { duration: 460, easing: 'linear' });
       try {
-        await send(text, images.length ? images.map(({ data, w, h }) => ({ data, w, h })) : undefined, images.map(({ src, w, h }) => ({ src, w, h })));
+        await send(text, images.length ? images.map(({ data, w, h }) => ({ data, w, h })) : undefined, images.map(({ src, w, h }) => ({ src, w, h })), blocks.length ? blocks : undefined);
       } catch (err) {
         if (mine === shots.version) { // nie wyszło: treść wraca do pola
-          putBack(text, images);
+          putBack(text, images, blocks);
         }
         onError(err);
       }
@@ -304,7 +347,7 @@ export function composer(form, send, onError) {
     button.disabled = false;
   });
   return {
-    clear() { voice?.cancel(); input.value = ''; shots.clear(); },
+    clear() { voice?.cancel(); input.value = ''; added?.clear(); shots.clear(); },
     set(text) { input.value = text; fit(); input.focus(); input.setSelectionRange(text.length, text.length); },
     /** Cofnięta wiadomość wraca do pola, przed tym, co ktoś już zaczął pisać. */
     restore(text, images) { putBack(text, images); input.focus(); },

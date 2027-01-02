@@ -1,6 +1,16 @@
 // Nazwa strony. Zmień tutaj, a zmieni się wszędzie (oprócz <title> w plikach .html).
 export const NAME = 'Vena';
 
+// Co widzi ktoś, kto czeka na odpowiedź, gdy admin wybierze to w menu „Aa”. Można dopisać własne (id: małe litery bez polskich znaków).
+export const DOING = [
+  { id: 'search', text: 'Szukam w internecie' },
+  { id: 'look', text: 'Oglądam zdjęcie' },
+  { id: 'read', text: 'Czytam' },
+  { id: 'count', text: 'Liczę' },
+  { id: 'draw', text: 'Rysuję' },
+  { id: 'check', text: 'Sprawdzam' },
+];
+
 // Modele do wyboru. Wybór zmienia tylko nazwę na ekranie i jest zapamiętany w przeglądarce.
 export const MODELS = [
   { id: 'ultra', name: 'V Ultra Plus', about: 'For the hardest questions', icon: '<path d="M8.700 3.800c.6 4.200 2 5.900 6.100 6.500-4.100.6-5.500 2.300-6.100 6.500-.6-4.200-2-5.900-6.100-6.500 4.100-.6 5.500-2.300 6.100-6.500zM15.700 2.700v4M13.700 4.700h4"/>' },

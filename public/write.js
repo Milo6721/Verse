@@ -1,62 +1,13 @@
 import { glyph, warm, wordInk } from './pen.js';
 import { still } from './motion.js';
 
-// Zamiana tekstu odpowiedzi na akapity, listy i kod oraz efekt pisania na żywo.
-// Wszystko powstaje przez textContent, więc treść nigdy nie jest traktowana jak HTML.
-
-function inline(el, text) {
-  for (const part of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|https?:\/\/[^\s<>()]*[^\s<>().,;:!?])/)) {
-    if (!part) continue;
-    let node;
-    if (/^\*\*.+\*\*$/.test(part)) { node = document.createElement('strong'); node.textContent = part.slice(2, -2); }
-    else if (/^`.+`$/.test(part)) { node = document.createElement('code'); node.textContent = part.slice(1, -1); }
-    else if (/^https?:\/\//.test(part)) {
-      node = document.createElement('a');
-      node.href = part; node.target = '_blank'; node.rel = 'noopener noreferrer'; node.textContent = part;
-    } else node = document.createTextNode(part);
-    el.append(node);
-  }
-  return el;
-}
-
-export function render(text) {
-  const out = document.createDocumentFragment();
-  let list = null, para = null, pre = null;
-  for (const line of text.replace(/\r/g, '').split('\n')) {
-    if (/^```/.test(line)) {
-      if (pre) pre = null; else { pre = document.createElement('pre'); out.append(pre); }
-      list = para = null;
-      continue;
-    }
-    if (pre) { pre.textContent += (pre.textContent ? '\n' : '') + line; continue; }
-    const item = line.match(/^\s*(?:([-*•])|(\d+)[.)])\s+(.*)/);
-    const head = line.match(/^#{1,3}\s+(.*)/);
-    if (item) {
-      const tag = item[1] ? 'UL' : 'OL';
-      if (list?.tagName !== tag) {
-        list = document.createElement(tag);
-        if (item[2]) list.start = Number(item[2]);
-        out.append(list);
-      }
-      list.append(inline(document.createElement('li'), item[3]));
-      para = null;
-    } else if (head) {
-      out.append(inline(document.createElement('h3'), head[1]));
-      list = para = null;
-    } else if (!line.trim()) list = para = null;
-    else {
-      list = null;
-      if (para) para.append(document.createElement('br'));
-      else { para = document.createElement('p'); out.append(para); }
-      inline(para, line);
-    }
-  }
-  return out;
-}
+// Efekt pisania na żywo: gotowa treść pojawia się kreska po kresce.
 
 const letters = word => (Intl.Segmenter ? Array.from(new Intl.Segmenter('pl').segment(word), x => x.segment) : [...word]);
 
 const fontOf = s => `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+// Części, które pojawiają się dopiero, gdy pióro do nich dojdzie
+const PARTS = 'p, li, h3, blockquote, .snippet, pre, code, mark, tr, .bar-row, figcaption, .block-top, .plot';
 
 /** Gdy ktoś czeka na odpowiedź, szykujemy litery, żeby pisanie ruszyło od razu. box: miejsce, w którym będzie odpowiedź. */
 export function prepare(box) {
@@ -68,11 +19,20 @@ export function prepare(box) {
   probe.remove();
 }
 
+/** Kolumny tabeli trzymają docelową szerokość, więc nic nie skacze, gdy przybywa słów. Zwraca funkcję, która je zwalnia. */
+function steady(table) {
+  const cells = [...(table.rows[0]?.cells ?? [])], widths = cells.map(c => c.getBoundingClientRect().width);
+  cells.forEach((c, i) => { c.style.width = `${widths[i]}px`; });
+  table.style.cssText = `table-layout: fixed; width: ${widths.reduce((a, b) => a + b, 0)}px`;
+  return () => { table.style.cssText = ''; for (const c of cells) c.style.width = ''; };
+}
+
 /** Pisze gotową treść odręcznie: kreska po kresce, kilka liter naraz. slow: ile ms na literę. Zwraca { done, stop }. */
 export function write(body, after, onStep, slow = 15) {
   if (still()) return { done: Promise.resolve(after), stop() {} };
-  const blocks = [...body.querySelectorAll('p, li, h3, pre')];
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const blocks = [...body.querySelectorAll(PARTS)];
+  const tables = [...body.querySelectorAll('table')].map(steady);
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, n => (n.parentElement.closest('svg, button, .sr') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
   const parts = [];
   while (walker.nextNode()) parts.push({ node: walker.currentNode, text: walker.currentNode.data });
   const total = parts.reduce((n, p) => n + p.text.length, 0);
@@ -91,7 +51,7 @@ export function write(body, after, onStep, slow = 15) {
     let at = 0;
     for (const { node, text } of parts) {
       const style = getComputedStyle(node.parentElement);
-      const look = { font: fontOf(style), color: style.color, baseline: null };
+      const look = { font: fontOf(style), color: style.color, thick: Number.parseFloat(style.webkitTextStrokeWidth) || 0, baseline: null };
       await document.fonts.load(look.font, text).catch(() => {});
       for (const chunk of text.match(/\s+|\S{1,14}/g) ?? []) {
         const chars = chunk.trim() ? letters(chunk) : null;
@@ -103,7 +63,7 @@ export function write(body, after, onStep, slow = 15) {
     let since = performance.now();
     for (const { chars, look } of plan) for (const ch of chars ?? []) {
       if (stopped) return;
-      glyph(look.font, look.color, ch);
+      glyph(look, ch);
       if (performance.now() - since > 9) { await frame(); since = performance.now(); }
     }
     const start = performance.now();
@@ -127,7 +87,7 @@ export function write(body, after, onStep, slow = 15) {
           look.baseline = probe.getBoundingClientRect().bottom - span.getBoundingClientRect().top;
           probe.remove();
         }
-        active.push({ span, begin, draw: wordInk(span, chars, look.font, look.color, pace, look.baseline) });
+        active.push({ span, begin, draw: wordInk(span, chars, look, pace) });
       }
       if (added) onStep();
       active = active.filter(({ span, begin, draw }) => {
@@ -143,6 +103,7 @@ export function write(body, after, onStep, slow = 15) {
     for (const span of body.querySelectorAll('.inked, .space')) span.remove();
     for (const { node, text } of parts) node.data = text;
     for (const b of blocks) b.hidden = false;
+    for (const free of tables) free();
   });
   return { done, stop() { stopped = true; wake?.(); } };
 }

@@ -1,6 +1,9 @@
 import { $, api, composer, isToday, make, thread } from './shared.js';
 import { MARK } from './mark.js';
-import { prepare, render, write } from './write.js';
+import { prepare, write } from './write.js';
+import { render } from './text.js';
+import { asText } from './blocks.js';
+import { qaText, questionCard } from './questions.js';
 import { waiting } from './waiting.js';
 import { drawer } from './drawer.js';
 import { move, reorder } from './motion.js';
@@ -72,7 +75,7 @@ const chat = thread($('#messages'), '/api/chat', {
     const c = entry(id);
     if (c && c.seen !== count) { c.seen = count; c.at = last?.at ?? c.at; store(); }
     if (banned || !(pending || last?.from === 'user')) wait.hide();
-    else expect(typing ? 'typing' : 'waiting');
+    else expect(typing || 'waiting');
     controls();
   },
 });
@@ -94,6 +97,26 @@ function controls() {
   if (chat.writing) box.onStop('Pokaż od razu całą odpowiedź', chat.skip);
   else if (waits) box.onStop('Cofnij pytanie', takeBack);
   else box.onStop();
+  showQuestions();
+}
+// Pytania od admina zajmują miejsce pola pisania, dopóki ktoś nie odpowie albo ich nie zamknie
+const closedQuestions = new Set();
+const keyOf = asked => `${chat.id}:${asked.n}`;
+const questions = questionCard($('#form'), {
+  onDone: qa => sendMessage(qaText(qa), undefined, [], qa).catch(showError),
+  onClose(key) { closedQuestions.add(key); showQuestions(); if (!narrow.matches) $('#text').focus(); },
+});
+function showQuestions() {
+  const asked = chat.asked, closed = asked && closedQuestions.has(keyOf(asked));
+  for (const line of document.querySelectorAll('#messages .is-ask')) {
+    const mine = asked?.el.contains(line), open = line.querySelector('.ask-open');
+    line.classList.toggle('past', !mine);
+    open.disabled = !closed || !mine;
+    if (!mine) { open.lastElementChild.textContent = open.title; continue; }
+    open.lastElementChild.textContent = closed ? 'Odpowiedz na pytania' : 'Odpowiedz poniżej';
+    open.onclick = () => { closedQuestions.delete(keyOf(asked)); showQuestions(); };
+  }
+  if (asked && !closed) questions.show(keyOf(asked), asked.items); else questions.hide();
 }
 let taking = false;
 async function takeBack() {
@@ -109,7 +132,7 @@ async function takeBack() {
     if (here && empty) open(null);
     else if (here) await chat.poll();
     draw();
-    if (here && !m.again) box.restore(m.text, images);
+    if (here && !m.again && !m.qa) box.restore(m.text, images); // po cofnięciu odpowiedzi pytania wracają same
   } catch (e) {
     if (mine === chat.visit) { showError(e); chat.poll(); }
   }
@@ -159,7 +182,22 @@ function decorate(el, m, n) {
     voice.title = on ? 'Przestań czytać' : 'Czytaj na głos';
     voice.setAttribute('aria-label', voice.title);
   };
+  // Przyciski do wyboru wysyłają swój napis jako wiadomość, a zadania pamiętają, co odhaczono
+  for (const b of el.querySelectorAll('.choice')) b.onclick = () => { if (!chat.pending) sendMessage(b.textContent, undefined, []).catch(showError); };
+  remember(el, n);
   foot.lastElementChild.before(...[rate(1, 'Dobra odpowiedź', 'up'), rate(-1, 'Słaba odpowiedź', 'down'), voice, iconButton('tool redo', 'Poproś o inną odpowiedź', 'again', again)].filter(Boolean));
+}
+function remember(el, n) {
+  const boxes = [...el.querySelectorAll('.task input')], id = chat.id, done = entry(id)?.ticks?.[n];
+  boxes.forEach((box, i) => {
+    if (done) box.checked = done.includes(i);
+    box.onchange = () => {
+      const c = entry(id);
+      if (!c) return;
+      (c.ticks ??= {})[n] = boxes.flatMap((b, k) => (b.checked ? [k] : []));
+      store();
+    };
+  });
 }
 function markRate(el, value) {
   for (const b of el.querySelectorAll('.rate')) b.setAttribute('aria-pressed', String(Number(b.dataset.value) === value));
@@ -209,7 +247,7 @@ async function exportChat(c) {
   try {
     const { messages } = await api(`/api/chat?id=${c.id}&after=0`);
     const day = new Intl.DateTimeFormat('pl', { dateStyle: 'medium', timeStyle: 'short' });
-    const text = [c.title, ...messages.filter(m => m.text || m.images).map(m => `${m.from === 'admin' ? NAME : 'Ty'}, ${day.format(m.at)}\n${[m.text, m.images && `[obrazy: ${m.images.length}]`].filter(Boolean).join('\n')}`)].join('\n\n');
+    const text = [c.title, ...messages.filter(m => m.text || m.images || m.blocks).map(m => `${m.from === 'admin' ? NAME : 'Ty'}, ${day.format(m.at)}\n${[asText(m), m.images && `[obrazy: ${m.images.length}]`].filter(Boolean).join('\n')}`)].join('\n\n');
     if (canShare) {
       try { return await navigator.share({ title: c.title, text }); } catch (e) { if (e.name === 'AbortError') return; }
     }
@@ -295,7 +333,7 @@ function open(id) {
   $('#text').focus();
 }
 
-const box = composer($('#form'), async (text, images, previews) => {
+async function sendMessage(text, images, previews, qa) {
   const current = chat.id, mine = chat.visit, waited = wait.state;
   let logo = null;
   if (!current) {
@@ -304,11 +342,11 @@ const box = composer($('#form'), async (text, images, previews) => {
     showExamples(null);
     crossOver(draw);
   }
-  const undo = chat.preview({ from: 'user', text, images: previews });
+  const undo = chat.preview({ from: 'user', text, images: previews, qa });
   expect(waited || 'waiting', logo);
   controls();
   let id;
-  try { ({ id } = await api('/api/chat', { id: current || undefined, text, images })); } catch (e) {
+  try { ({ id } = await api('/api/chat', qa ? { action: 'answer', id: current, qa } : { id: current || undefined, text, images })); } catch (e) {
     if (mine === chat.visit) {
       undo();
       if (!waited) wait.hide();
@@ -326,7 +364,8 @@ const box = composer($('#form'), async (text, images, previews) => {
   starting = false;
   draw();
   await loading;
-}, showError);
+}
+const box = composer($('#form'), sendMessage, showError);
 
 const EXAMPLES = {
   explain: ['Wyjaśnij mi prosto, czym jest inflacja', 'Wyjaśnij mi prosto, skąd się bierze zorza polarna', 'Wyjaśnij mi prosto, jak działa kredyt hipoteczny'],
