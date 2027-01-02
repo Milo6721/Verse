@@ -99,10 +99,7 @@ let prefersAi = START_WITH_AI, switching = Promise.resolve();
 try { prefersAi = (localStorage.getItem(MODE) ?? String(START_WITH_AI)) === 'true'; } catch {}
 const isAi = () => (chat.id ? Boolean(entry(chat.id)?.ai) : prefersAi);
 const setSwitch = modeSwitch($('#form'), pickMode);
-function drawMode() {
-  setSwitch(isAi(), starting);
-  $('#kind').textContent = isAi() ? 'artificial' : 'actual';
-}
+const drawMode = () => setSwitch(isAi(), starting);
 async function pickMode(ai) {
   const c = entry(chat.id);
   prefersAi = ai;

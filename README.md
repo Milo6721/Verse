@@ -14,11 +14,11 @@ Raz `npm install`, a potem `ADMIN_CODE=twoj-kod npm run dev` i http://localhost:
 5. Zrób Redeploy, żeby zmienne zaczęły działać.
 
 ## Actual i Artificial intelligence
-Nad polem pisania użytkownik wybiera, kto odpowiada w danej rozmowie:
+Pod polem pisania użytkownik wybiera, kto odpowiada w danej rozmowie:
 - **Actual intelligence**: piszesz w panelu, jak dotąd.
 - **Artificial intelligence**: odpowiada Claude Haiku. Umie to samo co panel: tabele, wykresy, pytania, propozycje, tekst do skopiowania, źródła, tok myślenia i formatowanie. Widzi też obrazy i potrafi szukać w internecie.
 
-Strona pamięta wybór, a stopka i podpisy pod odpowiedziami pokazują, który tryb odpowiedział. W rozmowie z AI też możesz pisać z panelu. Takie rozmowy nie trafiają do „Czekają”, chyba że AI nie odpowie przez minutę. Gdy AI nie działa (brak klucza, brak środków, limit), powód widać w panelu nad listą rozmów.
+Strona pamięta wybór, a podpisy pod odpowiedziami pokazują, który tryb odpowiedział. W rozmowie z AI też możesz pisać z panelu. Takie rozmowy nie trafiają do „Czekają”, chyba że AI nie odpowie przez minutę. Gdy AI nie działa (brak klucza, brak środków, limit), powód widać w panelu nad listą rozmów.
 
 Co gdzie zmienić:
 - Kim jest AI, jak pisze i kiedy używa dodatków: `lib/instructions.js`, zwykłym językiem

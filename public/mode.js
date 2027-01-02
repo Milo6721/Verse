@@ -1,4 +1,4 @@
-// Przełącznik „Actual intelligence” / „Artificial intelligence” nad polem pisania.
+// Przełącznik „Actual intelligence” / „Artificial intelligence” pod polem pisania.
 const MODES = [[false, 'Actual intelligence'], [true, 'Artificial intelligence']];
 
 /** onPick(ai): ktoś zmienił tryb. Zwraca set(ai, disabled). */
@@ -14,7 +14,7 @@ export function modeSwitch(form, onPick) {
     box.append(label);
     return input;
   });
-  form.before(box);
+  form.after(box);
   return (ai, disabled) => {
     inputs[ai ? 1 : 0].checked = true;
     box.disabled = disabled;
