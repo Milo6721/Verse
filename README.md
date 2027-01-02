@@ -19,7 +19,7 @@ Pod polem pisania użytkownik wybiera, kto odpowiada w danej rozmowie:
 - **Artificial intelligence**: odpowiada Claude Haiku. Umie to samo co panel: tabele, wykresy, pytania, propozycje, tekst do skopiowania, źródła, tok myślenia i formatowanie. Widzi też obrazy i potrafi szukać w internecie.
 
 Artificial intelligence ma też czerwony pisak:
-- **Rysunki**: gdy ktoś poprosi o obraz, zdjęcie albo rysunek, AI rysuje go kreskami na oczach użytkownika. Proste schematy i mapki może dorysować sama, gdy pomagają coś wyjaśnić. Rysunek można zapisać jako obraz. Kod: `lib/draw.js` (sprawdzanie kresek) i `public/drawing.js` (rysowanie).
+- **Rysunki**: gdy ktoś poprosi o obraz, zdjęcie albo rysunek, AI rysuje go kreskami na oczach użytkownika. Proste schematy i mapki może dorysować sama, gdy pomagają coś wyjaśnić. Scenę układa sama AI, a kontury zwierząt, ludzi i przedmiotów bierze z otwartego zbioru [OpenMoji](https://openmoji.org) (licencja CC BY-SA 4.0). Licencja wymaga podpisu, dlatego pod rysunkiem jest mały link „OpenMoji”; nie usuwaj go. Rysunek można zapisać jako obraz. Kod: `lib/draw.js`, dane: `lib/openmoji.json`, rysowanie na stronie: `public/drawing.js`.
 - **Znaki w tekście**: np. znak zapytania przy czymś niepewnym, ptaszek, kółko wokół słowa, podkreślenie. Lista znaków: `public/signs.js`. Możesz ich używać też w swoich odpowiedziach: `{?}`, `{!}`, `{ok}`, `{nie}`, `{strzałka}`, `{żarówka}`, `{gwiazdka}`, `{serce}`, `{uśmiech}`, `{smutek}`, `{słońce}`, `((kółko))`, `__podkreślenie__`.
 
 Gdy w Actual intelligence przez 3 minuty nie ma odpowiedzi, pod kropkami pojawia się propozycja przełączenia na Artificial intelligence. Strona nigdy nie przełącza sama. Czas: `SUGGEST_AI_AFTER` w `public/config.js`.

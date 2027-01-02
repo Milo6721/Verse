@@ -240,6 +240,7 @@ main.empty { overflow-y: auto; }
 .is-draw canvas { display: block; width: 100%; aspect-ratio: var(--shape); }
 .is-draw figcaption { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; margin-top: 2px; padding-left: 4px; font-size: 15px; line-height: 1.300; color: var(--soft); transition: opacity .3s; }
 .is-draw figcaption span { padding-top: 3px; overflow-wrap: anywhere; }
+.is-draw figcaption a { color: inherit; text-decoration-color: #d5cfc1; text-underline-offset: 4px; }
 .writing .is-draw figcaption { opacity: 0; }
 /* Propozycje: lekka lista pod odpowiedzią */
 .is-choices { margin-top: 18px; }

@@ -9,21 +9,76 @@ const LABEL = 8.500; // wysokość podpisu w tych samych jednostkach
 const STEP = 1.100; // co tyle jednostek liczymy punkt kreski
 const fontOf = size => `${size}px ${getComputedStyle(document.body).fontFamily}`;
 const ruler = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+const tester = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+const GRID = 2; // tyle punktów na jednostkę ma obrys używany do zasłaniania
 
-/** Punkty jednej kreski z drżeniem ręki i grubością w każdym miejscu. */
-function trace(d, index) {
+/** Jedna rzecz na rysunku (np. cały kot): jej pociągnięcia pisaka i punkty na nich. */
+function thing(path) {
+  const lines = (path.match(/M[^M]+/g) ?? []).map(d => {
+    ruler.setAttribute('d', d);
+    const long = ruler.getTotalLength(), n = Math.max(2, Math.ceil(long / STEP));
+    return long && { d, long, spots: Array.from({ length: n + 1 }, (_, i) => ruler.getPointAtLength(long * i / n)) };
+  }).filter(Boolean);
+  const all = lines.flatMap(l => l.spots), xs = all.map(p => p.x), ys = all.map(p => p.y);
+  return { lines, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+
+/** Sylwetka rzeczy: covers(x, y) mówi, czy zasłania ten punkt. Małe przerwy w konturze się zamykają. Linie bez wnętrza nic nie zasłaniają. */
+function outline({ lines, left, right, top, bottom }) {
+  const size = Math.max(right - left, bottom - top), close = lines.length > 1 ? Math.min(12, size * .11) : 1.500, pad = close + 2;
+  const w = Math.ceil((right - left + 2 * pad) * GRID), h = Math.ceil((bottom - top + 2 * pad) * GRID), c = tester;
+  if (size < 6 || w * h > 4e6) return null;
+  [c.canvas.width, c.canvas.height] = [w, h];
+  c.setTransform(GRID, 0, 0, GRID, (pad - left) * GRID, (pad - top) * GRID);
+  c.lineWidth = close;
+  c.lineCap = c.lineJoin = 'round';
+  c.stroke(new Path2D(lines.map(l => l.d).join('')));
+  const px = c.getImageData(0, 0, w, h).data, far = new Float32Array(w * h).fill(1e6), todo = [0];
+  far[0] = 0;
+  while (todo.length) { // wszystko, do czego da się dojść z zewnątrz, nie jest sylwetką
+    const i = todo.pop(), x = i % w;
+    for (const j of [x && i - 1, x < w - 1 && i + 1, i >= w && i - w, i < w * (h - 1) && i + w]) if (j && far[j] && px[j * 4 + 3] < 128) { far[j] = 0; todo.push(j); }
+  }
+  // Odległość od zewnątrz, w dwóch przejściach; cofa pogrubienie, którym zamknęły się przerwy
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (x) far[i] = Math.min(far[i], far[i - 1] + 1); if (y) far[i] = Math.min(far[i], far[i - w] + 1, x ? far[i - w - 1] + 1.400 : 1e6, x < w - 1 ? far[i - w + 1] + 1.400 : 1e6); }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const i = y * w + x; if (x < w - 1) far[i] = Math.min(far[i], far[i + 1] + 1); if (y < h - 1) far[i] = Math.min(far[i], far[i + w] + 1, x ? far[i + w - 1] + 1.400 : 1e6, x < w - 1 ? far[i + w + 1] + 1.400 : 1e6); }
+  const inside = (close / 2 + 1.100) * GRID;
+  return (x, y) => { const i = Math.round((x - left + pad) * GRID), j = Math.round((y - top + pad) * GRID); return i >= 0 && j >= 0 && i < w && j < h && far[j * w + i] > inside; };
+}
+
+/** To, co narysowane później, jest bliżej i zasłania resztę. Zwraca widoczne kawałki kresek: { d, from, to }. */
+function visible(things) {
+  const covers = things.map(outline);
+  return things.flatMap((t, i) => {
+    const count = t.lines.reduce((n, l) => n + l.spots.length, 0);
+    // Rzecz, która zniknęłaby prawie cała, zostaje widoczna (np. oko narysowane przed głową)
+    const above = covers.slice(i + 1).filter(f => f && t.lines.reduce((n, l) => n + l.spots.filter(p => f(p.x, p.y)).length, 0) < count * .8);
+    return t.lines.flatMap(({ d, long, spots }) => {
+      const runs = [], n = spots.length - 1;
+      let open = false;
+      spots.forEach((p, k) => {
+        const on = !above.some(f => f(p.x, p.y)), at = long * k / n;
+        if (on && open) runs.at(-1).to = at; else if (on) runs.push({ d, from: at, to: at });
+        open = on;
+      });
+      return runs.filter(r => r.to - r.from > Math.min(long, 3) * .9);
+    });
+  });
+}
+
+/** Punkty kawałka kreski z drżeniem ręki i grubością w każdym miejscu. */
+function trace({ d, from, to }, index) {
   ruler.setAttribute('d', d);
-  const long = ruler.getTotalLength();
-  if (!long) return null;
-  const n = Math.max(2, Math.ceil(long / STEP)), shake = Math.min(.55, long / 60), a = index * 2.400, b = index * 4.100;
+  const long = to - from, dot = (d.match(/A/g) ?? []).length > 5; // zamalowana kropka: bez drżenia
+  const n = Math.max(2, Math.ceil(long / STEP)), shake = dot ? 0 : Math.min(.55, long / 60), a = index * 2.400, b = index * 4.100;
   const points = Array.from({ length: n + 1 }, (_, i) => {
-    const s = long * i / n, p = ruler.getPointAtLength(s);
+    const s = long * i / n, p = ruler.getPointAtLength(from + s);
     return { s, x: p.x + shake * (Math.sin(s / 15 + a) + .35 * Math.sin(s / 5.500 + b)), y: p.y + shake * (Math.sin(s / 13 + b) + .35 * Math.sin(s / 6 + a)) };
   });
   points.forEach((p, i) => {
     const q = points[Math.min(n, i + 1)], o = points[Math.max(0, i - 1)], turn = Math.atan2(q.y - o.y, q.x - o.x);
     const end = Math.min(1, .5 + Math.min(p.s, long - p.s) / 9); // kreska zaczyna i kończy się cieniej
-    p.w = (.76 + .44 * Math.abs(Math.sin(turn + .7))) * (long < 4 ? 1 : end);
+    p.w = (.76 + .44 * Math.abs(Math.sin(turn + .7))) * (long < 4 || dot ? 1 : end);
   });
   return { long, points };
 }
@@ -40,9 +95,9 @@ async function save(title, canvas) {
 }
 
 /** Zwraca ramkę z rysunkiem. Jej ink() rysuje go na żywo: { done, stop }. */
-export function drawing({ title, strokes, labels = [] }) {
+export function drawing({ title, shapes = [], strokes, labels = [] }) {
   const box = document.createElement('figure'), canvas = document.createElement('canvas'), foot = document.createElement('figcaption');
-  const lines = strokes.map(trace).filter(Boolean), dots = lines.flatMap(l => l.points);
+  const lines = visible(strokes.map(thing).filter(t => t.lines.length)).map(trace), dots = lines.flatMap(l => l.points);
   const half = labels.map(l => measure(fontOf(100), l.text).width / 200 * LABEL);
   const xs = [...dots.map(p => p.x), ...labels.flatMap((l, i) => [l.x - half[i], l.x + half[i]])], ys = [...dots.map(p => p.y), ...labels.flatMap(l => [l.y - LABEL / 2, l.y + LABEL / 2])];
   const left = Math.min(...xs) - PAD, top = Math.min(...ys) - PAD, wide = Math.max(40, Math.max(...xs) + PAD - left), high = Math.max(30, Math.max(...ys) + PAD - top);
@@ -102,7 +157,11 @@ export function drawing({ title, strokes, labels = [] }) {
     });
     return { done, stop() { stopped = true; } };
   };
-  foot.append(Object.assign(document.createElement('span'), { textContent: title || 'Rysunek' }), iconButton('tool', 'Zapisz rysunek', 'save', () => {
+  const name = Object.assign(document.createElement('span'), { textContent: title || 'Rysunek' });
+  if (shapes.some(s => /^emoji/i.test(s))) { // gotowe kontury są z OpenMoji, a licencja wymaga podpisu
+    name.append(' · ', Object.assign(document.createElement('a'), { href: 'https://openmoji.org', target: '_blank', rel: 'noopener noreferrer', textContent: 'OpenMoji', title: 'Kontury z OpenMoji, licencja CC BY-SA 4.0' }));
+  }
+  foot.append(name, iconButton('tool', 'Zapisz rysunek', 'save', () => {
     const big = document.createElement('canvas'), out = document.createElement('canvas');
     paint(big, 700, 2);
     [out.width, out.height] = [big.width, big.height];
