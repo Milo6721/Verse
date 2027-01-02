@@ -111,7 +111,7 @@ function settle(labels, half, dots) {
   return placed;
 }
 
-export function drawing({ title, shapes = [], strokes, labels: words = [] }) {
+export function drawing({ title, strokes, labels: words = [] }) {
   const box = document.createElement('figure'), canvas = document.createElement('canvas'), foot = document.createElement('figcaption');
   const lines = visible(strokes.map(thing).filter(t => t.lines.length)).map(trace), dots = lines.flatMap(l => l.points);
   const half = words.map(l => measure(fontOf(100), l.text).width / 200 * LABEL), labels = settle(words, half, dots);
@@ -174,9 +174,6 @@ export function drawing({ title, shapes = [], strokes, labels: words = [] }) {
     return { done, stop() { stopped = true; } };
   };
   const name = Object.assign(document.createElement('span'), { textContent: title || 'Rysunek' });
-  if (shapes.some(s => /^emoji/i.test(s))) { // gotowe kontury są z OpenMoji, a licencja wymaga podpisu
-    name.append(' · ', Object.assign(document.createElement('a'), { href: 'https://openmoji.org', target: '_blank', rel: 'noopener noreferrer', textContent: 'OpenMoji', title: 'Kontury z OpenMoji, licencja CC BY-SA 4.0' }));
-  }
   foot.append(name, iconButton('tool', 'Zapisz rysunek', 'save', () => {
     const big = document.createElement('canvas'), out = document.createElement('canvas');
     paint(big, 700, 2);
