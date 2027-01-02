@@ -1,6 +1,9 @@
 // Nazwa strony. Zmień tutaj, a zmieni się wszędzie (oprócz <title> w plikach .html).
 export const NAME = 'Vena';
 
+// Od czego zaczyna nowa osoba: false to Actual intelligence, true to Artificial intelligence. Potem strona pamięta jej wybór.
+export const START_WITH_AI = false;
+
 // Co widzi ktoś, kto czeka na odpowiedź, gdy admin wybierze to w menu „Aa”. Można dopisać własne (id: małe litery bez polskich znaków).
 export const DOING = [
   { id: 'search', text: 'Szukam w internecie' },

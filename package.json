@@ -2,6 +2,13 @@
   "name": "czat",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
-  "scripts": { "dev": "node dev.js" }
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node dev.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  }
 }

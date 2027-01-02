@@ -4,13 +4,28 @@
 - `/admin` – panel: logujesz się kodem i odpowiadasz
 
 ## Lokalnie
-`ADMIN_CODE=twoj-kod npm run dev`, potem http://localhost:3000. Dane są tylko w pamięci i znikają po restarcie.
+Raz `npm install`, a potem `ADMIN_CODE=twoj-kod npm run dev` i http://localhost:3000. Żeby działała też AI, dodaj przed komendą `ANTHROPIC_API_KEY=...`. Dane są tylko w pamięci i znikają po restarcie.
 
 ## Vercel
 1. Na vercel.com wybierz Add New → Project i zaimportuj to repozytorium. Framework: Other, bez komendy build.
 2. W Storage podłącz do projektu bazę **Upstash Redis**. Może to być ta sama baza, której używa inny projekt: wszystkie nazwy zaczynają się tu od `verse:` (to poprzednia nazwa strony; nie zmieniaj jej, bo znikną zapisane rozmowy). Zmienne `KV_REST_API_URL` i `KV_REST_API_TOKEN` powinny dodać się same.
 3. W Settings → Environment Variables dodaj `ADMIN_CODE` ze swoim kodem. Najlepiej dłuższym niż 4 cyfry. Kodu nie ma w plikach i nie wpisuj go tam.
-4. Zrób Redeploy, żeby zmienne zaczęły działać.
+4. Tam samo dodaj `ANTHROPIC_API_KEY`: klucz z [Claude Console](https://platform.claude.com/settings/keys). Bez niego działa wszystko oprócz Artificial intelligence. Klucza też nie wpisuj do plików.
+5. Zrób Redeploy, żeby zmienne zaczęły działać.
+
+## Actual i Artificial intelligence
+Nad polem pisania użytkownik wybiera, kto odpowiada w danej rozmowie:
+- **Actual intelligence**: piszesz w panelu, jak dotąd.
+- **Artificial intelligence**: odpowiada Claude Haiku. Umie to samo co panel: tabele, wykresy, pytania, propozycje, tekst do skopiowania, źródła, tok myślenia i formatowanie. Widzi też obrazy i potrafi szukać w internecie.
+
+Strona pamięta wybór, a stopka i podpisy pod odpowiedziami pokazują, który tryb odpowiedział. W rozmowie z AI też możesz pisać z panelu. Takie rozmowy nie trafiają do „Czekają”, chyba że AI nie odpowie przez minutę. Gdy AI nie działa (brak klucza, brak środków, limit), powód widać w panelu nad listą rozmów.
+
+Co gdzie zmienić:
+- Kim jest AI, jak pisze i kiedy używa dodatków: `lib/instructions.js`, zwykłym językiem
+- Model, limity i wyszukiwanie: początek `lib/ai.js`. Domyślnie najwyżej 300 odpowiedzi i ok. 40 wyszukiwań dziennie na całej stronie oraz 60 odpowiedzi na godzinę dla jednej osoby. `SEARCHES_PER_DAY = 0` wyłącza wyszukiwanie.
+- Od którego trybu zaczyna nowa osoba: `START_WITH_AI` w `public/config.js`
+
+Wiadomości i obrazy z rozmów w trybie Artificial intelligence są wysyłane do Anthropic.
 
 ## Co potrafi czat
 - Przycisk „+”: zdjęcie, aparat (na telefonie) i rysunek odręczny. Obrazy można też wkleić albo upuścić na stronę. W panelu tak samo.

@@ -119,6 +119,15 @@ main.empty { overflow-y: auto; }
 #examples { margin-top: 12px; }
 #examples button { animation: rise .32s var(--ease) backwards; display: block; width: 100%; min-height: 46px; padding: 8px 16px; text-align: left; border-radius: 14px; transition: background .15s; }
 #examples button:hover { background: var(--bubble); }
+/* Actual / Artificial intelligence: dwa napisy, wybrany podkreśla pisak */
+.modes { display: flex; justify-content: center; gap: 2px; min-width: 0; margin: 0 0 6px; padding: 0; border: 0; }
+.modes label { position: relative; display: block; padding: 5px min(11px, 2.600vw) 8px; border-radius: 12px; font-size: min(16px, 4.200vw); line-height: 23px; color: var(--soft); white-space: nowrap; cursor: pointer; transition: color .2s; }
+.modes label:hover, .modes label:has(:checked) { color: var(--ink); }
+.modes label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.modes svg { position: absolute; left: 9px; right: 9px; bottom: 2px; width: calc(100% - 18px); height: 7px; color: var(--accent); overflow: visible; clip-path: inset(-4px 102% -4px -2%); transition: clip-path .34s var(--ease); }
+.modes path { stroke-width: 2; vector-effect: non-scaling-stroke; }
+.modes :checked ~ svg { clip-path: inset(-4px -2%); transition-delay: .08s; }
+.empty .modes { margin-bottom: 12px; }
 .note { margin: 10px 0 0; text-align: center; font-size: 14px; color: var(--soft); text-wrap: balance; }
 .empty .note { margin-top: 26px; }
 
@@ -254,6 +263,8 @@ main.empty { overflow-y: auto; }
 /* Przyciski pod wiadomością */
 .answer .foot { gap: 2px; margin: 2px 0 0 -8px; }
 .answer .foot time { margin-left: 8px; padding-top: 2px; }
+.kind { display: none; margin-left: 8px; padding-top: 2px; }
+.messages:has(.by-ai) .kind { display: inline; }
 .tool { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: var(--soft); transition: background .15s, color .15s, transform .35s var(--ease); }
 .tool::after { content: ""; position: absolute; inset: -5px -1px; }
 .tool:hover { background: var(--bubble); color: var(--ink); }
@@ -276,6 +287,10 @@ main.empty { overflow-y: auto; }
 .tail { flex-direction: row; align-items: flex-start; gap: 16px; margin-top: 28px; color: var(--soft); }
 .tail p { position: relative; min-height: 33px; margin: 0; padding-top: 7px; }
 .tail:empty { display: none; }
+.trouble { display: flex; flex-wrap: wrap; gap: 10px 8px; min-width: 0; color: var(--ink); animation: rise .32s var(--ease); }
+.trouble p { flex-basis: 100%; }
+.trouble button { height: 40px; padding: 0 16px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--line); font-size: 16px; transition: background .15s; }
+.trouble button:hover { background: var(--bubble); }
 .mark { flex: none; width: 36px; height: 36px; stroke: none; }
 .mark .ring { fill: none; stroke: #f5090f; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 84 16; }
 .mark .gap { stroke: var(--bg); stroke-width: 5; }
@@ -535,6 +550,8 @@ textarea.line { height: auto; padding: 10px 14px; line-height: 1.500; resize: ve
 #ban:hover { background: #d9111a12; }
 .is-banned #ban { color: var(--soft); }
 .is-banned .dock { display: none; }
+#problem { margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); font-size: 15px; line-height: 21px; color: var(--error); }
+#by-ai { flex: none; margin-left: 12px; padding-top: 3px; font-size: 15px; color: var(--soft); }
 /* W panelu strony są odwrócone: odpowiedzi admina po prawej, wiadomości użytkownika po lewej */
 .admin .question { align-self: flex-start; }
 .admin .question .body { border-radius: 20px 20px 20px 7px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }

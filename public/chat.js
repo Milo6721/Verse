@@ -14,7 +14,8 @@ import { ask, askText } from './ask.js';
 import { ICONS, iconButton } from './icons.js';
 import { closeMenu, popMenu } from './menu.js';
 import { canSpeak, speak, stopSpeaking } from './speak.js';
-import { NAME } from './config.js';
+import { modeSwitch } from './mode.js';
+import { NAME, START_WITH_AI } from './config.js';
 
 const KEY = 'rozmowy';
 let saved = [];
@@ -57,9 +58,11 @@ function showBan(banned) {
   $('#banned-new').focus();
 }
 
+let starting = false; // pierwsza wiadomość jest w drodze, a rozmowa nie ma jeszcze numeru
 const chat = thread($('#messages'), '/api/chat', {
   seen: id => entry(id)?.seen ?? 0,
   waits: () => Boolean(wait.state),
+  hurry: () => asking.has(chat.id),
   decorate,
   onRate: markRate,
   onError: showError,
@@ -72,11 +75,13 @@ const chat = thread($('#messages'), '/api/chat', {
   onWritten: () => controls(),
   onData(id, { count, last, pending, typing, banned }) {
     showBan(banned);
+    showTrouble();
     const c = entry(id);
     if (c && c.seen !== count) { c.seen = count; c.at = last?.at ?? c.at; store(); }
     if (banned || !(pending || last?.from === 'user')) wait.hide();
-    else expect(typing || 'waiting');
+    else if (!stuck()) expect(typing || 'waiting');
     controls();
+    if (isAi() && !banned && !pending && last?.from === 'user') askAi();
   },
 });
 const wait = waiting(chat.tail);
@@ -87,12 +92,68 @@ function expect(state, logo) {
   prepare($('#messages'));
   chat.follow();
 }
+
+// Kto odpowiada w rozmowie: Actual intelligence (pisze admin w panelu) albo Artificial intelligence (lib/ai.js)
+const MODE = 'tryb';
+let prefersAi = START_WITH_AI, switching = Promise.resolve();
+try { prefersAi = (localStorage.getItem(MODE) ?? String(START_WITH_AI)) === 'true'; } catch {}
+const isAi = () => (chat.id ? Boolean(entry(chat.id)?.ai) : prefersAi);
+const setSwitch = modeSwitch($('#form'), pickMode);
+function drawMode() {
+  setSwitch(isAi(), starting);
+  $('#kind').textContent = isAi() ? 'artificial' : 'actual';
+}
+async function pickMode(ai) {
+  const c = entry(chat.id);
+  prefersAi = ai;
+  try { localStorage.setItem(MODE, String(ai)); } catch {}
+  if (c) c.ai = ai;
+  drawMode();
+  if (!c) return;
+  store();
+  trouble = null;
+  switching = switching.then(() => api('/api/chat', { action: 'mode', id: c.id, ai: c.ai })).catch(e => { c.ai = !ai; store(); drawMode(); showError(e); });
+  await switching;
+  if (chat.id === c.id) await chat.poll(); // pytanie bez odpowiedzi przejmuje nowy tryb
+}
+
+const asking = new Set(); // rozmowy, w których AI właśnie odpowiada
+let trouble = null; // { key, message }: pytanie, na które AI nie odpowiedziała
+const questionKey = () => `${chat.id}:${chat.last?.n}`;
+const stuck = () => isAi() && !chat.pending && trouble?.key === questionKey();
+async function askAi() {
+  const id = chat.id, key = questionKey();
+  if (asking.has(id) || stuck()) return;
+  asking.add(id);
+  let state = null;
+  await switching;
+  try { ({ state } = await api('/api/chat', { action: 'ai', id })); } catch (e) { trouble = { key, message: e.message }; }
+  asking.delete(id);
+  if (state === 'off' && entry(id)) { entry(id).ai = false; store(); drawMode(); } // przełączono w innej karcie
+  if (id === chat.id && state !== 'busy') await chat.poll();
+}
+/** Zamiast czekania: co się stało i co można zrobić. */
+function showTrouble() {
+  const old = chat.tail.querySelector('.trouble');
+  if (!stuck()) return old?.parentElement.replaceChildren();
+  if (old?.firstChild.textContent === trouble.message) return;
+  const box = make('div', 'trouble'), retry = make('button', '', 'Spróbuj ponownie'), change = make('button', '', 'Przełącz na Actual intelligence');
+  retry.type = change.type = 'button';
+  retry.onclick = () => { trouble = null; showTrouble(); expect('waiting'); controls(); askAi(); };
+  change.onclick = () => pickMode(false);
+  box.append(make('p', '', trouble.message), retry, change);
+  box.setAttribute('role', 'alert');
+  wait.hide();
+  chat.tail.innerHTML = MARK;
+  chat.tail.append(box);
+  chat.follow();
+}
 const TITLE = document.title;
 document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = TITLE; });
 
 /** Kwadrat zamiast strzałki: cofa pytanie, na które nikt jeszcze nie odpisał, albo od razu pokazuje całą odpowiedź. */
 function controls() {
-  const waits = Boolean(wait.state && chat.id && !chat.pending && chat.last?.m.from === 'user');
+  const waits = Boolean((wait.state || stuck()) && chat.id && !chat.pending && chat.last?.m.from === 'user');
   $('#messages').classList.toggle('waits', waits);
   if (chat.writing) box.onStop('Pokaż od razu całą odpowiedź', chat.skip);
   else if (waits) box.onStop('Cofnij pytanie', takeBack);
@@ -185,7 +246,7 @@ function decorate(el, m, n) {
   // Przyciski do wyboru wysyłają swój napis jako wiadomość, a zadania pamiętają, co odhaczono
   for (const b of el.querySelectorAll('.choice')) b.onclick = () => { if (!chat.pending) sendMessage(b.textContent, undefined, []).catch(showError); };
   remember(el, n);
-  foot.lastElementChild.before(...[rate(1, 'Dobra odpowiedź', 'up'), rate(-1, 'Słaba odpowiedź', 'down'), voice, iconButton('tool redo', 'Poproś o inną odpowiedź', 'again', again)].filter(Boolean));
+  foot.querySelector('time').before(...[rate(1, 'Dobra odpowiedź', 'up'), rate(-1, 'Słaba odpowiedź', 'down'), voice, iconButton('tool redo', 'Poproś o inną odpowiedź', 'again', again)].filter(Boolean));
 }
 function remember(el, n) {
   const boxes = [...el.querySelectorAll('.task input')], id = chat.id, done = entry(id)?.ticks?.[n];
@@ -247,7 +308,7 @@ async function exportChat(c) {
   try {
     const { messages } = await api(`/api/chat?id=${c.id}&after=0`);
     const day = new Intl.DateTimeFormat('pl', { dateStyle: 'medium', timeStyle: 'short' });
-    const text = [c.title, ...messages.filter(m => m.text || m.images || m.blocks).map(m => `${m.from === 'admin' ? NAME : 'Ty'}, ${day.format(m.at)}\n${[asText(m), m.images && `[obrazy: ${m.images.length}]`].filter(Boolean).join('\n')}`)].join('\n\n');
+    const text = [c.title, ...messages.filter(m => m.text || m.images || m.blocks).map(m => `${m.from === 'user' ? 'Ty' : m.ai ? `${NAME} (Artificial)` : NAME}, ${day.format(m.at)}\n${[asText(m), m.images && `[obrazy: ${m.images.length}]`].filter(Boolean).join('\n')}`)].join('\n\n');
     if (canShare) {
       try { return await navigator.share({ title: c.title, text }); } catch (e) { if (e.name === 'AbortError') return; }
     }
@@ -294,6 +355,7 @@ function group({ at = 0, pin }) {
 function draw() {
   $('main').classList.toggle('empty', !chat.id && !starting);
   $('#title').textContent = entry(chat.id)?.title || '';
+  drawMode();
   if (swipe.moving) return;
   const q = $('#search').value.trim().toLowerCase();
   const found = saved.filter(c => c.title.toLowerCase().includes(q)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
@@ -308,7 +370,6 @@ function draw() {
 }
 
 // Przejście między ekranem startowym a rozmową: pole pisania płynie na nowe miejsce
-let starting = false;
 function crossOver(change) {
   const top = () => $('#form').getBoundingClientRect().top;
   const before = top();
@@ -320,6 +381,7 @@ function crossOver(change) {
 function open(id) {
   starting = false;
   wait.hide();
+  chat.tail.replaceChildren();
   stopSpeaking();
   showBan(false);
   showError(null);
@@ -334,7 +396,7 @@ function open(id) {
 }
 
 async function sendMessage(text, images, previews, qa) {
-  const current = chat.id, mine = chat.visit, waited = wait.state;
+  const current = chat.id, mine = chat.visit, waited = wait.state, ai = isAi();
   let logo = null;
   if (!current) {
     logo = $('#hello .mark')?.getBoundingClientRect();
@@ -346,7 +408,7 @@ async function sendMessage(text, images, previews, qa) {
   expect(waited || 'waiting', logo);
   controls();
   let id;
-  try { ({ id } = await api('/api/chat', qa ? { action: 'answer', id: current, qa } : { id: current || undefined, text, images })); } catch (e) {
+  try { ({ id } = await api('/api/chat', qa ? { action: 'answer', id: current, qa } : { id: current || undefined, text, images, ai })); } catch (e) {
     if (mine === chat.visit) {
       undo();
       if (!waited) wait.hide();
@@ -356,7 +418,7 @@ async function sendMessage(text, images, previews, qa) {
     throw e;
   }
   if (!current) {
-    saved.unshift({ id, title: text.slice(0, 80) || 'Obraz', at: Date.now(), seen: 0 });
+    saved.unshift({ id, title: text.slice(0, 80) || 'Obraz', at: Date.now(), seen: 0, ai });
     store();
   }
   if (mine !== chat.visit) return draw(); // w międzyczasie otwarto inną rozmowę

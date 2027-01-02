@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { redis } from '../lib/store.js';
-import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, askAgain, rateAnswer, takeBack } from '../lib/common.js';
+import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, askAgain, rateAnswer, setMode, takeBack } from '../lib/common.js';
 import { cleanImages, saveImages } from '../lib/images.js';
 import { cleanAnswers } from '../lib/blocks.js';
+import { aiReply } from '../lib/ai.js';
 
 export const GET = handle(async request => {
   const q = new URL(request.url).searchParams;
@@ -27,6 +28,15 @@ export const POST = handle(async request => {
     await rateAnswer(conversation, body.n, body.value);
     return json({ ok: true });
   }
+  if (body.action === 'mode') { // kto odpowiada: Actual albo Artificial intelligence
+    if (!(await limit(`rl:edit:${ip(request)}`, 40, 60))) throw new HttpError(429, 'Za dużo naraz. Odczekaj minutę.');
+    await setMode(await openConversation(body.id), body.ai === true);
+    return json({ ok: true });
+  }
+  if (body.action === 'ai') { // prośba strony, żeby sztuczna inteligencja odpowiedziała na ostatnią wiadomość
+    if (!(await limit(`rl:think:${ip(request)}`, 90, 60))) throw new HttpError(429, 'Za dużo naraz. Odczekaj minutę.');
+    return json({ state: await aiReply(await openConversation(body.id), ip(request)) });
+  }
   if (body.action === 'again') {
     if (!(await limit(`rl:chat:${ip(request)}`, 15, 60))) throw new HttpError(429, 'Za dużo wiadomości naraz. Odczekaj minutę.');
     await askAgain(await openConversation(body.id));
@@ -50,6 +60,7 @@ export const POST = handle(async request => {
     id = randomUUID();
     await redis(['HSET', `conv:${id}`, 'title', text.slice(0, 80) || 'Obraz']);
   }
+  if (typeof body.ai === 'boolean') await setMode(id, body.ai);
   await addMessage(id, 'user', text, { images: await saveImages(images) });
   return json({ id });
 });

@@ -69,13 +69,16 @@ async function select(c) {
   if (c) { text.focus(); await refresh(); }
 }
 
+// Na pytania w trybie Artificial intelligence odpowiada AI. Gdy po minucie dalej nie ma odpowiedzi, czekają na admina jak inne.
+const aiWorks = c => c.ai && Date.now() - c.at < 60_000;
 function draw() {
-  const waiting = conversations.filter(c => c.from === 'user' && !c.banned);
+  const waiting = conversations.filter(c => c.from === 'user' && !c.banned && !aiWorks(c));
   $('#n-waiting').textContent = waiting.length;
   $('#n-all').textContent = conversations.length;
   document.title = document.title.replace(/^(\(\d+\) )?/, waiting.length ? `(${waiting.length}) ` : '');
   const current = conversations.find(c => c.id === chat.id);
   $('#ban').hidden = !current;
+  $('#by-ai').hidden = !current?.ai;
   $('#ban').textContent = current?.banned ? 'Unban this chat' : 'Ban this chat';
   $('#panel').classList.toggle('is-banned', Boolean(current?.banned));
   if (swipe.moving) return; // lista odświeży się po puszczeniu wiersza
@@ -88,7 +91,7 @@ function draw() {
     b.type = 'button';
     if (c.id === chat.id) b.setAttribute('aria-current', 'true');
     b.append(make('span', 'row-title', c.title), make('time', '', when(c.at)),
-      make('span', 'row-last', c.banned ? 'Zbanowany' : c.from === 'admin' ? `Ty: ${plain(c.last)}` : c.unread ? `Nowe wiadomości: ${c.unread}` : 'Czeka na odpowiedź'));
+      make('span', 'row-last', c.banned ? 'Zbanowany' : c.from === 'admin' ? `${c.byAi ? 'AI' : 'Ty'}: ${plain(c.last)}` : aiWorks(c) ? 'AI odpowiada' : c.unread ? `Nowe wiadomości: ${c.unread}` : 'Czeka na odpowiedź'));
     b.onclick = () => select(c);
     const trash = make('button', 'trash', 'Usuń');
     trash.type = 'button';
@@ -108,7 +111,10 @@ function draw() {
 
 async function refresh() {
   try {
-    ({ conversations } = await api('/api/admin'));
+    let problem;
+    ({ conversations, problem } = await api('/api/admin'));
+    $('#problem').textContent = problem ?? '';
+    $('#problem').hidden = !problem;
     if (!inside) show(true);
     const gone = chat.id && conversations.length < 100 && !conversations.some(c => c.id === chat.id); // lista ma najwyżej 100 rozmów
     if (gone) select(null); // użytkownik usunął rozmowę

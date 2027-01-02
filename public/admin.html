@@ -38,12 +38,14 @@
       <div class="item search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.200"/><path d="m13 13 3.700 3.700"/></svg>
         <label class="sr" for="search">Szukaj w rozmowach</label>
         <input id="search" type="search" placeholder="Szukaj"></div>
+      <p id="problem" role="status" hidden></p>
       <nav id="list" aria-label="Rozmowy"></nav>
     </aside>
     <main class="empty">
       <header class="bar">
         <button id="back" class="icon" type="button" aria-label="Wróć do listy"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10H4.500M9.500 5l-5 5 5 5"/></svg></button>
         <span id="title"></span>
+        <span id="by-ai" hidden>Odpowiada AI</span>
         <button id="ban" type="button" hidden></button>
       </header>
       <div id="hello"><img src="/logo.png" alt="" width="52" height="52"><p>Wybierz pytanie z listy, żeby odpowiedzieć.</p></div>

@@ -3,6 +3,7 @@ import { redis } from '../lib/store.js';
 import { HttpError, addMessage, cleanText, handle, ip, json, limit, messagesAfter, openConversation, readBody, deleteConversation, findConversation, withdrawImage } from '../lib/common.js';
 import { cleanImages, saveImages } from '../lib/images.js';
 import { cleanBlocks } from '../lib/blocks.js';
+import { aiProblem } from '../lib/ai.js';
 
 const SESSION = 12 * 3600;
 const sha = s => createHash('sha256').update(s).digest();
@@ -39,14 +40,14 @@ export const GET = handle(async request => {
     if (result.messages.length) await redis(['HSET', `conv:${id}`, 'unread', 0]);
     return json({ ...result, gone, rates });
   }
-  const [ids] = await redis(['ZREVRANGE', 'convs', 0, 99]);
+  const [[ids], problem] = await Promise.all([redis(['ZREVRANGE', 'convs', 0, 99]), aiProblem()]);
   const rows = await redis(...ids.map(id => ['HGETALL', `conv:${id}`]));
   const conversations = rows.flatMap((flat, i) => {
     const h = {};
     for (let j = 0; j < (flat?.length ?? 0); j += 2) h[flat[j]] = flat[j + 1];
-    return h.at ? [{ id: ids[i], title: String(h.title), last: String(h.last), from: h.from, at: Number(h.at), unread: Number(h.unread), banned: String(h.banned) === '1' }] : [];
+    return h.at ? [{ id: ids[i], title: String(h.title), last: String(h.last), from: h.from, at: Number(h.at), unread: Number(h.unread), banned: String(h.banned) === '1', ai: String(h.ai) === '1', byAi: h.by === 'ai' }] : [];
   });
-  return json({ conversations });
+  return json({ conversations, problem });
 });
 
 export const POST = handle(async request => {

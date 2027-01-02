@@ -56,6 +56,8 @@ function message(m, onUndo) {
   foot.append(make('time', '', when(m.at)));
   if (m.from === 'admin') {
     el.innerHTML = MARK;
+    el.classList.toggle('by-ai', Boolean(m.ai));
+    foot.append(Object.assign(make('span', 'kind', m.ai ? 'Artificial' : 'Actual'), { lang: 'en' })); // widać dopiero, gdy w rozmowie odpowiadała AI
     body.append(render(m.text));
     if (asText(m)) foot.prepend(copyButton('tool', () => asText(m)));
   } else if (m.qa) {
@@ -79,9 +81,10 @@ function message(m, onUndo) {
  * onRate(el, ocena): odpowiedź ma (nową) ocenę: 1, -1 albo 0.
  * onAnswer(el): odpowiedź zaczyna się pisać; zwraca kręcące się logo ze stop(). onWritten(): skończyła się pisać.
  * waits(): czy ktoś czeka na odpowiedź; wtedy zaglądamy do serwera także w ukrytej karcie, tylko rzadziej.
+ * hurry(): odpowiedź przyjdzie lada chwila, więc zaglądamy co sekundę.
  * onData(id, { count, last, pending, typing, banned }): po każdym udanym pobraniu.
  */
-export function thread(box, endpoint, { seen, waits, decorate, onData, onUndo, onRate, onAnswer, onWritten, onError }) {
+export function thread(box, endpoint, { seen, waits, hurry, decorate, onData, onUndo, onRate, onAnswer, onWritten, onError }) {
   let id = null, count = 0, shown = [], drafts = [], busy = false, again = false, visit = 0, job = null, soon = false, failed = false;
   let own = new Map(); // oceny kliknięte tutaj: ważniejsze od tego, co jeszcze wraca z serwera
   const left = () => box.scrollHeight - box.scrollTop - box.clientHeight;
@@ -242,7 +245,7 @@ export function thread(box, endpoint, { seen, waits, decorate, onData, onUndo, o
   // Zwykle co 3 s, a gdy admin pisze, co sekundę, żeby odpowiedź doszła od razu
   let beat = 0, away = 0;
   setInterval(() => {
-    if (!document.hidden) { if (soon || ++beat % 3 === 0) poll(); return; }
+    if (!document.hidden) { if (soon || hurry?.() || ++beat % 3 === 0) poll(); return; }
     if (waits?.() && ++away % 20 === 0 && away <= 600) poll(); // ukryta karta: co 20 s, najdłużej 10 minut
   }, 1000);
   document.addEventListener('visibilitychange', () => { away = 0; if (!document.hidden) poll(); });
