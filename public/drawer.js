@@ -18,7 +18,7 @@ export function drawer({ main, side, enabled, isOpen, toggle }) {
     start = null;
     if (!enabled() || e.touches.length > 1) return;
     const { clientX: x, clientY: y } = e.touches[0], open = isOpen();
-    if (open ? !e.target.closest('#shade') : !e.target.closest('main') || e.target.closest('pre, .composer, .models')) return;
+    if (open ? !e.target.closest('#shade') : !e.target.closest('main') || e.target.closest('pre, .composer, .models, .area')) return;
     if (!open && x < 24) return; // sam brzeg należy do gestu „wstecz” w Safari
     start = { x, y, open };
     last = { x, t: e.timeStamp };

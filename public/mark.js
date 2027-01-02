@@ -17,8 +17,8 @@ const BRAKE = 1.9;    // jak miękko hamuje
 export function spin(mark, from = { phase: 0, speed: 0, arc: REST, clock: 0 }) {
   const ring = mark.querySelector('.ring');
   const s = { phase: from.phase, speed: from.speed, arc: from.arc, clock: from.clock, rate: from.rate ?? 1, stop };
-  if (still()) return s;
   let last = performance.now(), end = null;
+  if (still()) return s;
   function stop() {
     if (end || still()) return;
     const goal = Math.ceil(s.phase + .35);

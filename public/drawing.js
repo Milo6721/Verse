@@ -3,7 +3,8 @@ import { iconButton } from './icons.js';
 import { measure } from './pen.js';
 import { still } from './motion.js';
 
-const RED = '#f5090f', INK = '#23211e', PAPER = '#fbfaf7';
+export const RED = '#f5090f', INK = '#23211e';
+const PAPER = '#fbfaf7';
 const PAD = 7; // margines wokół rysunku, w jednostkach kartki 200 × 150
 const LABEL = 8.500; // wysokość podpisu w tych samych jednostkach
 const STEP = 1.100; // co tyle jednostek liczymy punkt kreski
@@ -67,7 +68,7 @@ function visible(things) {
 }
 
 /** Punkty kawałka kreski z drżeniem ręki i grubością w każdym miejscu. */
-function trace({ d, from, to }, index) {
+export function trace({ d, from, to }, index) {
   ruler.setAttribute('d', d);
   const long = to - from, dot = (d.match(/A/g) ?? []).length > 5; // zamalowana kropka: bez drżenia
   const n = Math.max(2, Math.ceil(long / STEP)), shake = dot ? 0 : Math.min(.55, long / 60), a = index * 2.400, b = index * 4.100;
@@ -83,6 +84,19 @@ function trace({ d, from, to }, index) {
   return { long, points };
 }
 
+/** Maluje kawałek kreski: od drogi from do drogi to, licząc od jej początku. */
+export function inkStroke(c, points, from, to, { scale, thick, left = 0, top = 0 }) {
+  for (let i = 1; i < points.length && points[i - 1].s < to; i++) {
+    const p = points[i - 1], q = points[i], long = q.s - p.s || 1, a = Math.max(0, (from - p.s) / long), b = Math.min(1, (to - p.s) / long);
+    if (a >= 1) continue;
+    c.lineWidth = (p.w + q.w) / 2 * thick;
+    c.beginPath();
+    c.moveTo((p.x + (q.x - p.x) * a - left) * scale, (p.y + (q.y - p.y) * a - top) * scale);
+    c.lineTo((p.x + (q.x - p.x) * b - left) * scale, (p.y + (q.y - p.y) * b - top) * scale);
+    c.stroke();
+  }
+}
+
 const toBlob = canvas => new Promise(done => canvas.toBlob(done, 'image/png'));
 async function save(title, canvas) {
   const file = new File([await toBlob(canvas)], `${title.replace(/[^\p{L}\p{N} -]/gu, '').trim().slice(0, 60) || 'Rysunek'}.png`, { type: 'image/png' });
@@ -94,7 +108,6 @@ async function save(title, canvas) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-/** Zwraca ramkę z rysunkiem. Jej ink() rysuje go na żywo: { done, stop }. */
 /** Podpis, który wszedłby na kreski albo na inny podpis, przesuwa się w najbliższe wolne miejsce. */
 function settle(labels, half, dots) {
   const placed = [], big = 1.200; // na wąskim ekranie litery są większe niż LABEL
@@ -111,6 +124,7 @@ function settle(labels, half, dots) {
   return placed;
 }
 
+/** Zwraca ramkę z rysunkiem. Jej ink() rysuje go na żywo: { done, stop }. */
 export function drawing({ title, strokes, labels: words = [] }) {
   const box = document.createElement('figure'), canvas = document.createElement('canvas'), foot = document.createElement('figcaption');
   const lines = visible(strokes.map(thing).filter(t => t.lines.length)).map(trace), dots = lines.flatMap(l => l.points);
@@ -132,14 +146,7 @@ export function drawing({ title, strokes, labels: words = [] }) {
     let way = road * part;
     for (const { long, points } of lines) {
       if (way <= 0) break;
-      for (let i = 1; i < points.length && points[i - 1].s < way; i++) {
-        const p = points[i - 1], q = points[i], k = Math.min(1, (way - p.s) / (q.s - p.s || 1));
-        c.lineWidth = (p.w + q.w) / 2 * thick;
-        c.beginPath();
-        c.moveTo((p.x - left) * scale, (p.y - top) * scale);
-        c.lineTo((p.x + (q.x - p.x) * k - left) * scale, (p.y + (q.y - p.y) * k - top) * scale);
-        c.stroke();
-      }
+      inkStroke(c, points, 0, way, { scale, thick, left, top });
       way -= long + 7;
     }
     c.fillStyle = INK;

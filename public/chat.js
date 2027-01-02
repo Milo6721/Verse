@@ -1,6 +1,6 @@
 import { $, api, composer, isToday, make, thread } from './shared.js';
 import { MARK } from './mark.js';
-import { prepare, write } from './write.js';
+import { prepare, write, writeHeading } from './write.js';
 import { render } from './text.js';
 import { asText } from './blocks.js';
 import { qaText, questionCard } from './questions.js';
@@ -15,6 +15,7 @@ import { ICONS, iconButton } from './icons.js';
 import { closeMenu, popMenu } from './menu.js';
 import { canSpeak, speak, stopSpeaking } from './speak.js';
 import { modeSwitch } from './mode.js';
+import { gamesPage } from './games.js';
 import { NAME, START_WITH_AI, SUGGEST_AI_AFTER } from './config.js';
 
 const KEY = 'rozmowy';
@@ -69,6 +70,7 @@ const chat = thread($('#messages'), '/api/chat', {
   onAnswer(el) {
     const logo = wait.handOver(el);
     if (document.hidden) document.title = `Nowa odpowiedź · ${NAME}`;
+    games.news();
     controls();
     return logo;
   },
@@ -291,16 +293,11 @@ narrow.addEventListener('change', placePicker);
 placePicker();
 
 // Powitanie pisze się odręcznie za każdym razem, gdy pojawia się ekran startowy
-async function greet() {
-  const h = make('h1', 'unwritten', 'Co słychać?');
+function greet() {
+  const h = make('h1', '', 'Co słychać?');
   $('#hello').innerHTML = MARK;
   $('#hello').append(h);
-  await document.fonts.ready;
-  if (!h.isConnected) return;
-  const { width, height } = h.getBoundingClientRect();
-  h.style.cssText = `min-width: ${Math.ceil(width)}px; min-height: ${Math.ceil(height)}px`; // napis nie przesuwa się w trakcie
-  write(h, null, () => {}, 42);
-  h.classList.remove('unwritten');
+  writeHeading(h);
 }
 
 const swipe = swipeRows($('#list'));
@@ -346,7 +343,7 @@ function conversationRow(c) {
   const b = make('button', 'pick');
   b.type = 'button';
   b.append(make('span', '', c.title));
-  if (c.id === chat.id) b.setAttribute('aria-current', 'true');
+  if (c.id === chat.id && !games.title()) b.setAttribute('aria-current', 'true');
   b.onclick = () => open(c.id);
   const more = iconButton('more', `Opcje rozmowy: ${c.title}`, 'more', () => rowMenu(c, more));
   more.title = 'Opcje';
@@ -367,7 +364,7 @@ function group({ at = 0, pin }) {
 }
 function draw() {
   $('main').classList.toggle('empty', !chat.id && !starting);
-  $('#title').textContent = entry(chat.id)?.title || '';
+  $('#title').textContent = games.title() ?? entry(chat.id)?.title ?? '';
   drawMode();
   if (swipe.moving) return;
   const q = $('#search').value.trim().toLowerCase();
@@ -393,6 +390,7 @@ function crossOver(change) {
 
 function open(id) {
   starting = false;
+  games.close();
   wait.hide();
   chat.tail.replaceChildren();
   stopSpeaking();
@@ -462,11 +460,15 @@ function showExamples(topic) {
 }
 for (const t of topics) t.onclick = () => showExamples(t.getAttribute('aria-expanded') === 'true' ? null : t.dataset.topic);
 for (const b of ['#new', '#bar-new', '#banned-new']) $(b).onclick = () => open(null);
+$('#news').onclick = () => games.close();
+$('#play').onclick = () => { if (narrow.matches) toggleMenu(false); };
 $('#search').oninput = draw;
 $('#menu').onclick = () => toggleMenu(true);
 $('#close').onclick = $('#shade').onclick = () => { toggleMenu(false); $('#menu').focus(); };
 $('#menu').setAttribute('aria-expanded', String(menuIsOpen()));
 drawer({ main: $('main'), side: $('#side'), enabled: () => narrow.matches, isOpen: menuIsOpen, toggle: toggleMenu });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && narrow.matches) toggleMenu(false); });
+const games = gamesPage(draw);
 draw();
 greet();
+games.start();

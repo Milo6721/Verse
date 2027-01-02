@@ -50,6 +50,13 @@ Wiadomości i obrazy z rozmów w trybie Artificial intelligence są wysyłane do
   - Co teraz widzi użytkownik: np. „Szukam w internecie” zamiast zmieniających się słów. Znika po 2 minutach albo gdy admin zacznie pisać. Lista: `DOING` w `public/config.js`.
 - Gdy karta jest w tle, a ktoś czeka na odpowiedź, strona sprawdza ją co 20 sekund (najdłużej 10 minut) i zmienia tytuł karty.
 
+## Games
+Zakładka w lewym menu: kółko i krzyżyk, wisielec, cztery w rzędzie, kropki i kreski, statki i „Co rysuję?”. Gracz pisze czarnym pisakiem, Vena czerwonym.
+- Ruchy Veny liczy przeglądarka (`public/games/brain.js`), a nie Claude, więc gry nic nie kosztują i nie zużywają limitu odpowiedzi.
+- Wyniki i poziomy zostają w przeglądarce gracza.
+- Słowa do wisielca: `public/games/words.js`. Rysunki do zgadywania: `public/games/sketches.js` (kontury z OpenMoji, CC BY-SA 4.0, jak rysunki w czacie).
+- Nowa gra: plik w `public/games/` z polami `id`, `name`, `about`, `thumb` i `play`, dopisany do listy `GAMES` w `public/games.js`.
+
 ## Obrazy
 W jednej wiadomości mogą być najwyżej 4 obrazy. Przeglądarka zmniejsza je do ok. 300 KB, a w bazie mieści się 250 ostatnich (razem do ok. 100 MB). Starsze znikają same. Limity: `lib/images.js`, a dla tabel, wykresów i innych dodatków `lib/blocks.js`.
 

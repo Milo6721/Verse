@@ -20,6 +20,17 @@ export function prepare(box) {
   probe.remove();
 }
 
+/** Nagłówek pisze się odręcznie w miejscu, które od początku ma docelową wielkość, więc nic nie skacze. */
+export async function writeHeading(h, slow = 42) {
+  h.classList.add('unwritten');
+  await document.fonts.ready;
+  if (!h.isConnected) return;
+  const { width, height } = h.getBoundingClientRect();
+  h.style.cssText = `min-width: ${Math.ceil(width)}px; min-height: ${Math.ceil(height)}px`;
+  write(h, null, () => {}, slow);
+  h.classList.remove('unwritten');
+}
+
 /** Kolumny tabeli trzymają docelową szerokość, więc nic nie skacze, gdy przybywa słów. Zwraca funkcję, która je zwalnia. */
 function steady(table) {
   const cells = [...(table.rows[0]?.cells ?? [])], widths = cells.map(c => c.getBoundingClientRect().width);
