@@ -1,5 +1,5 @@
 // Formatowanie w polu odpowiedzi: pogrubienie, listy itd. W polu od razu widać efekt.
-import { pieces } from './text.js';
+import { pieces, render } from './text.js';
 
 export const FORMATS = [
   { label: 'Pogrub', icon: 'bold', wrap: '**' }, { label: 'Kursywa', icon: 'italic', wrap: '*' }, { label: 'Skreśl', icon: 'strike', wrap: '~~' },
@@ -83,8 +83,21 @@ export function formatKeys(input) {
   });
 }
 
-/** Podkład pod polem: ten sam tekst z widocznym formatowaniem, a znaki takie jak ** są przygaszone. Pole ma przezroczyste litery. */
+/** Telefon: litery zostają w samym polu, więc kursor zawsze jest tam, gdzie tekst. Formatowanie pokazuje mały podgląd nad polem. */
+function previewAbove(input) {
+  const box = Object.assign(document.createElement('div'), { className: 'body typed', hidden: true, inert: true });
+  input.closest('form').prepend(box);
+  return () => {
+    const ready = render(input.value);
+    box.hidden = !ready.querySelector('strong, em, s, mark, code, pre, h3, blockquote, li');
+    box.replaceChildren(...(box.hidden ? [] : [ready]));
+    box.scrollTop = box.scrollHeight;
+  };
+}
+
+/** Komputer: podkład pod polem, czyli ten sam tekst z widocznym formatowaniem, a znaki takie jak ** są przygaszone. Pole ma przezroczyste litery. */
 export function liveFormat(input) {
+  if (hasFinger.matches || CSS.supports('-webkit-touch-callout', 'none')) return previewAbove(input);
   const under = Object.assign(document.createElement('div'), { className: 'under' });
   under.setAttribute('aria-hidden', 'true');
   input.before(under);
@@ -112,7 +125,7 @@ export function liveFormat(input) {
       else { if (start) box.append(sign(start)); put(box, line.slice(start.length)); }
       under.append(box, '\n');
     }
-    under.style.width = `${input.clientWidth}px`; // bez paska przewijania, żeby linie łamały się tak samo
+    under.style.right = `${input.offsetWidth - input.clientWidth}px`; // bez paska przewijania, żeby linie łamały się tak samo
     scroll();
   };
 }

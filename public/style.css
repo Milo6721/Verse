@@ -181,9 +181,12 @@ main.empty { overflow-y: auto; }
 .card { overflow: hidden; border-radius: 18px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line), 0 1px 3px #2b251808; }
 .block-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 6px 8px 2px 18px; line-height: 1.300; }
 .block-top span { padding: 3px 0; overflow-wrap: anywhere; }
-.table-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+/* Gdy tabela jest szersza niż ekran, cień przy brzegu pokazuje, że da się ją przesunąć */
+.table-scroll { margin: 0 1px 1px; border-radius: 0 0 17px 17px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; background:
+  linear-gradient(90deg, var(--raise) 40%, #fff0) 0 0 / 40px 100% no-repeat local, linear-gradient(-90deg, var(--raise) 40%, #fff0) 100% 0 / 40px 100% no-repeat local,
+  linear-gradient(90deg, #2b251817, #2b251800) 0 0 / 14px 100% no-repeat scroll, linear-gradient(-90deg, #2b251817, #2b251800) 100% 0 / 14px 100% no-repeat scroll; }
 .is-table table { width: 100%; border-collapse: collapse; }
-.is-table :is(th, td) { min-width: 76px; padding: 11px 18px 9px; text-align: left; vertical-align: top; line-height: 1.350; overflow-wrap: break-word; }
+.is-table :is(th, td) { min-width: 76px; padding: 11px 18px 9px; text-align: left; vertical-align: top; line-height: 1.350; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
 .is-table th { padding-block: 12px 8px; font-size: 15px; font-weight: 400; color: var(--soft); }
 .block-top + .table-scroll th { padding-top: 4px; }
 .is-table td { border-top: 1px solid #ece8de; }
@@ -349,7 +352,9 @@ main.empty { overflow-y: auto; }
 .under i { font-style: normal; font-weight: 400; color: #b9b3a5; -webkit-text-stroke: 0; }
 .under strong { font-weight: 400; -webkit-text-stroke: .055em; } /* obrys nie zmienia szerokości liter, więc kursor trafia w swoje miejsce */
 .under code { font: inherit; background: var(--bubble); border-radius: 5px; }
-@supports (-webkit-touch-callout: none) { .under { padding-inline: 7px; } } /* iPhone dodaje w polu 3 px z boków */
+.typed { order: -1; flex: 0 0 100%; max-height: 88px; margin-bottom: 4px; padding: 8px 12px 6px; -webkit-mask: linear-gradient(#0000, #000 12px); mask: linear-gradient(#0000, #000 12px); overflow: hidden; border-bottom: 1px solid #ece8de; font-size: 17px; line-height: 1.450; overflow-wrap: anywhere; }
+.typed > :last-child { margin-bottom: 0; }
+.typed .tool { display: none; }
 .chips, .shots { order: -1; } /* nad przyciskiem „+” */
 .chips { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 5px 8px; }
 .chip { display: flex; align-items: center; max-width: 100%; height: 36px; border-radius: 13px; background: var(--bubble); font-size: 16px; animation: pop .2s var(--ease); }
@@ -634,8 +639,10 @@ textarea.line { height: auto; padding: 10px 14px; line-height: 1.500; resize: ve
   .dock, .sheet, .empty .dock { width: calc(100% - 28px); }
   .composer { border-radius: 26px; }
   .send, .attach { width: 40px; height: 40px; }
-  .composer textarea { padding: 8px 4px 6px; }
-  .is-table :is(th, td) { min-width: 62px; padding-inline: 9px; }
+  .composer textarea, .under { padding: 8px 4px 6px; }
+  .app:not(.admin) .answer .card { margin-left: -52px; } /* kartki na całą szerokość, jak pole pisania */
+  .is-table { font-size: 16px; }
+  .is-table :is(th, td) { min-width: 58px; padding-inline: 7px; }
   .is-table :is(th, td):first-child { padding-left: 15px; } .is-table :is(th, td):last-child { padding-right: 15px; }
   .bars { padding-inline: 15px; } .plot { margin-inline: 15px; } .block-top { padding-left: 15px; } .is-copy p { padding-inline: 15px; }
   .questions { border-radius: 26px; }
